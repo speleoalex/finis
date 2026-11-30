@@ -1548,7 +1548,7 @@ trait FNDBVIEWProposals
 
     /**
      * Users who receive the proposals of a record. With the validation on (enable_validation)
-     * the validators (members of ValidationGroup()). Otherwise: creator, users enabled on the
+     * the validators (members of ValidationGroup()) and the site administrators. Otherwise: creator, users enabled on the
      * record, section administrators and members of the groups that can edit it; with no
      * group that can edit (any logged-in user) only creator, enabled users and
      * administrators. For a new record (empty $row) the section administrators and the
@@ -1585,7 +1585,13 @@ trait FNDBVIEWProposals
         }
         $allusers = $active;
         if ($this->ValidationEnabled()) {
+            // the site administrators see and may review every proposal (IsValidator):
+            // they are told even when they are not in the group
             $users = array();
+            foreach ($allusers as $u) {
+                if (intval($u['level']) >= 10)
+                    $users[] = $u['username'];
+            }
             $groups = array($this->ValidationGroup());
         }
         if (count($groups) > 0) {
