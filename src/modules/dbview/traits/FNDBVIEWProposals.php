@@ -407,6 +407,9 @@ trait FNDBVIEWProposals
                 continue;
             }
             $new = (string) $newvalues[$field];
+            // the form shows a version note empty: left so, it is not a request to clear the note
+            if ($new === "" && isset($Table->formvals[$field]['frm_type']) && $Table->formvals[$field]['frm_type'] === "versionnote")
+                continue;
             // compared in storage format, kept in form format (applied with xmetadb_frm::UpdateRecord)
             $stored = $new;
             if (isset($Table->formclass[$field]) && method_exists($Table->formclass[$field], "formtovalue"))
@@ -532,6 +535,9 @@ trait FNDBVIEWProposals
                 return FN_HtmlAlert($msg) . $this->ViewRecordPage($id_record);
             }
             $newvalues['userupdate'] = $_FN['user'];
+            $acceptrows = (isset($_POST['acceptrows']) && is_array($_POST['acceptrows'])) ? $_POST['acceptrows'] : array();
+            $partial = count($accepted) < count($changes) || count($acceptrows) < $this->ProposalRowCount($proposal);
+            $newvalues = array_merge($newvalues, $this->ProposalVersionNote($Table, $partial ? "change partially approved by %1 at the request of %2" : "change approved by %1 at the request of %2", $proposal, $accepted));
             $newvalues = $this->saveRecordChanges($Table, $tablename, $row, $newvalues, $id_record);
             $Table->xmltable->uploadedFiles = array();
             $this->runUpdateHook(array_merge($row, $newvalues));
@@ -813,7 +819,7 @@ trait FNDBVIEWProposals
                     $values[$field] = $change['new'];
             }
             $values = $this->SetProposalFiles($Table, $proposal['id'], $tablename, 0, $values);
-            list($record, $errors) = $this->CreateRecord($Table, $values);
+            list($record, $errors) = $this->CreateRecord($Table, array_merge($values, $this->ProposalVersionNote($Table, "new record approved by %1 at the request of %2", $proposal, $values)));
             $Table->xmltable->uploadedFiles = array();
             if (!$record) {
                 $msg = FN_Translate("the proposal cannot be accepted") . ":";
@@ -1759,6 +1765,46 @@ trait FNDBVIEWProposals
         $text = $this->ProposalText("proposal changed by") . " {$_FN['user']}: $title";
         $this->ProposalNotify($this->ProposalReviewers($id_record !== "" ? $record : array()), $text, $link, true, array(), $proposal, $id_record !== "" ? $record : null);
         return true;
+    }
+
+    /**
+     * Name and surname of a user when the profile has them, else the username
+     * @param string $username
+     * @return string
+     */
+    protected function ProposalUserName($username)
+    {
+        $values = FN_GetUser($username);
+        $name = is_array($values) ? trim((isset($values['name']) ? $values['name'] : "") . " " . (isset($values['surname']) ? $values['surname'] : "")) : "";
+        return $name !== "" ? $name : (string) $username;
+    }
+
+    /**
+     * Note of the version saved by an accepted proposal, for the field of the table with
+     * frm_type versionnote, if there is one: who approved the proposal and who asked for it,
+     * after the note of the author when the proposal has one. The record history then says
+     * who brought the data, not only who saved it.
+     * @param object $Table xmetadb_frm of the main table
+     * @param string $outcome message key, %1 the reviewer and %2 the author
+     * @param array $proposal
+     * @param array $values accepted values
+     * @return array field => note, empty when the table has no version note
+     */
+    protected function ProposalVersionNote($Table, $outcome, $proposal, $values)
+    {
+        global $_FN;
+        foreach ($Table->formvals as $field => $fieldvalues) {
+            if (!isset($fieldvalues['frm_type']) || $fieldvalues['frm_type'] !== "versionnote")
+                continue;
+            $text = str_replace(array("%1", "%2"), array($this->ProposalUserName($_FN['user']), $this->ProposalUserName($proposal['username'])), $this->ProposalText($outcome));
+            $size = !empty($fieldvalues['size']) ? intval($fieldvalues['size']) : 255;
+            $note = isset($values[$field]) ? rtrim(trim((string) $values[$field]), ".") : "";
+            // the approval always fits: the note of the author is cut instead
+            if ($note !== "")
+                $text = mb_substr($note, 0, max(0, $size - mb_strlen($text) - 2)) . ". " . $text;
+            return array($field => mb_substr($text, 0, $size));
+        }
+        return array();
     }
 
     /**
