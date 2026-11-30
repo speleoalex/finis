@@ -882,6 +882,14 @@ function FN_SendMail($to, $subject, $body, $ishtml = false, $from = "")
         }
         $message = FN_FixNewline($body);
         $headers = FN_FixNewline($headers);
+        // Envelope sender = From address: without -f shared hostings use the local system
+        // user (e.g. ID123@web01.hosting.it), the SPF check of the receiver finds no record
+        // for that domain and Gmail moves the mail to spam. Retry without -f where the
+        // sendmail of the host refuses it.
+        $sender = preg_match('/<([^>]+)>/', $from, $match) ? $match[1] : trim($from);
+        if (filter_var($sender, FILTER_VALIDATE_EMAIL) && @mail($to, $subject, $message, $headers, "-f" . $sender)) {
+            return true;
+        }
         if (@mail($to, $subject, $message, $headers)) {
             return true;
         }
