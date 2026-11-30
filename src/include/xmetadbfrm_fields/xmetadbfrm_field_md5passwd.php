@@ -1,5 +1,7 @@
 <?php
 
+require_once __DIR__ . "/xmetadbfrm_field_password.php";
+
 //---------password--------------------------------------->
 class xmetadbfrm_field_md5passwd
 {
@@ -15,7 +17,7 @@ class xmetadbfrm_field_md5passwd
             $params['value'] = "";
         $html = "";
         $toltips = ($params['frm_help'] != "") ? "title=\"" . $params['frm_help'] . "\"" : "";
-        $html .= "<input  $toltips value=\"" . str_replace('"', '\\"', $params['value']) . "\" autocomplete=\"off\" name=\"" . $params['name'] . "\" type=\"password\" />\n";
+        $html .= xmetadbfrm_field_password::input("$toltips value=\"" . htmlspecialchars($params['value'], ENT_QUOTES) . "\" autocomplete=\"off\" name=\"" . $params['name'] . "\"");
         return $html;
     }
 
