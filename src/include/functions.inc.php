@@ -1537,10 +1537,12 @@ function FN_extractBaseUrl($url)
  */
 function FN_CheckMail($email)
 {
-    if (preg_match('/^([a-z0-9_\.-])+@(([a-z0-9_-])+\.)+[a-z]{2,128}$/si', trim($email)))
-        return true;
-    else
-        return false;
+    // FILTER_VALIDATE_EMAIL rejects the local parts the regex lets through, as a leading,
+    // trailing or doubled dot: PHP quotes such an address ("a..b"@gmail.com), the receiver
+    // refuses it (553 5.1.3) and the bounce reaches the site address (spam bots, 2026-12-02)
+    $email = trim($email);
+    return preg_match('/^([a-z0-9_\.-])+@(([a-z0-9_-])+\.)+[a-z]{2,128}$/si', $email)
+        && filter_var($email, FILTER_VALIDATE_EMAIL) !== false;
 }
 
 /**
