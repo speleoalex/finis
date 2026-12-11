@@ -123,13 +123,13 @@ About the confirmation codes:
 - Refused resends are written in the **Event log**.
 
 ### Login with External Providers (OAuth)
-**Users and groups > OAuth providers** lists the external services (e.g. Google) the users can log in with. For each provider set:
-- name and image (shown in the login form)
-- `client_id` and `client_secret`, obtained by registering the site with the provider
-- `auth_url`, `token_url`, `userinfo_url` and `scope` of the provider
-- enabled
+**Users and groups > OAuth providers** lists the external services the users can log in with. **Add a provider** has presets for Google, Microsoft, Facebook, GitHub and LinkedIn: the provider is created disabled with `auth_url`, `token_url`, `userinfo_url` and `scope` already filled in, and its page shows the redirect URI to register with the provider and the link to its console. Then:
+1. create the application in the console of the provider with that redirect URI
+2. copy `client_id` and `client_secret` into the form, tick **enabled** and save
 
-The address to register with the provider as redirect URI is `{siteurl}index.php?fnloginprovider=<id>`, where `<id>` is the number of the provider record. The user logged in is the one with the email address given by the provider; when the provider says that the address is not verified, the login is refused. When no user has that address and registration is enabled, a new user is created with the address as username.
+The step by step instructions for each provider are in the help of the page (**how this page works**). **Other provider** opens an empty form for any OAuth 2 or OpenID Connect provider whose `userinfo_url` returns the `email` of the user. Name and image are shown in the login form. The list warns about enabled providers without client ID or secret.
+
+The redirect URI is `{siteurl}index.php?fnloginprovider=<id>`, where `<id>` is the number of the provider record. The user logged in is the one with the email address given by the provider; when the provider says that the address is not verified, the login is refused. When no user has that address and registration is enabled, a new user is created with the address as username. With GitHub the primary address of the account is used, only if verified. The Microsoft preset accepts only personal accounts (`consumers`): for the accounts of one organisation replace `consumers` with the tenant ID, never with `common` or `organizations`, whose addresses Microsoft does not verify.
 
 ### Login Security
 FINIS protects the login without any configuration. The administrator should know how it works:

@@ -123,13 +123,13 @@ I codici di conferma:
 - I reinvii rifiutati sono scritti nel **Registro eventi**.
 
 ### Login con Servizi Esterni (OAuth)
-**Utenti e gruppi → Provider OAuth** elenca i servizi esterni (ad esempio Google) con cui gli utenti possono fare il login. Per ogni provider imposta:
-- nome e immagine (mostrati nel form di login)
-- `client_id` e `client_secret`, ottenuti registrando il sito presso il provider
-- `auth_url`, `token_url`, `userinfo_url` e `scope` del provider
-- abilitato
+**Utenti e gruppi → Provider OAuth** elenca i servizi esterni con cui gli utenti possono fare il login. **Aggiungi un provider** ha i preset per Google, Microsoft, Facebook, GitHub e LinkedIn: il provider viene creato disabilitato con `auth_url`, `token_url`, `userinfo_url` e `scope` già compilati, e la sua pagina mostra il redirect URI da registrare presso il provider e il link alla sua console. Poi:
+1. crea l'applicazione nella console del provider con quel redirect URI
+2. copia `client_id` e `client_secret` nel modulo, spunta **abilitato** e salva
 
-L'indirizzo da registrare presso il provider come redirect URI è `{siteurl}index.php?fnloginprovider=<id>`, dove `<id>` è il numero del record del provider. Viene collegato l'utente che ha l'indirizzo email fornito dal provider; se il provider dichiara l'indirizzo non verificato, il login è rifiutato. Se nessun utente ha quell'indirizzo e le registrazioni sono abilitate, viene creato un nuovo utente con l'indirizzo come nome utente.
+Le istruzioni passo passo per ogni provider sono nell'aiuto della pagina (**come funziona questa pagina**). **Altro provider** apre un modulo vuoto per qualsiasi provider OAuth 2 o OpenID Connect il cui `userinfo_url` restituisce l'`email` dell'utente. Nome e immagine compaiono nel form di login. La lista segnala i provider abilitati senza client ID o secret.
+
+Il redirect URI è `{siteurl}index.php?fnloginprovider=<id>`, dove `<id>` è il numero del record del provider. Viene collegato l'utente che ha l'indirizzo email fornito dal provider; se il provider dichiara l'indirizzo non verificato, il login è rifiutato. Se nessun utente ha quell'indirizzo e le registrazioni sono abilitate, viene creato un nuovo utente con l'indirizzo come nome utente. Con GitHub si usa l'indirizzo principale dell'account, solo se verificato. Il preset Microsoft accetta solo gli account personali (`consumers`): per gli account di un'organizzazione sostituisci `consumers` con l'ID del tenant, mai con `common` o `organizations`, i cui indirizzi Microsoft non verifica.
 
 ### Sicurezza del Login
 FINIS protegge il login senza bisogno di configurazione. L'amministratore deve sapere come funziona:

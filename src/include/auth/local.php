@@ -1018,9 +1018,7 @@ function FN_ManageLoginWithOpenAuthentication()
         return;
     }
     $providerId = FN_GetParam("fnloginprovider", $_GET);
-    //$redirectUri = $_FN['siteurl'] . "?fnloginprovider=$providerId";
-    $redirectUri = $_FN['siteurl'] . "{$_FN['selfscript']}?fnloginprovider=$providerId";
-//dprint_r($redirectUri);
+    $redirectUri = FN_OAuthRedirectUri($providerId);
     $found_provider = false;
     foreach ($providers as $provider)
     {
@@ -1084,14 +1082,7 @@ function FN_ManageLoginWithOpenAuthentication()
                 'grant_type' => 'authorization_code',
             );
 
-            $ch = curl_init($config['token_url']);
-            curl_setopt($ch, CURLOPT_POST, 1);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($postData));
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-
-            $response = curl_exec($ch);
-            if (PHP_VERSION_ID < 80000) curl_close($ch);
-            $tokenData = json_decode($response, true);
+            $tokenData = FN_OAuthRequest($config['token_url'], "", $postData);
             if (isset($tokenData['access_token']))
             {
                 $session_access_token = $tokenData['access_token'];
@@ -1107,12 +1098,24 @@ function FN_ManageLoginWithOpenAuthentication()
     }
 
 // Get user information using the access token
-    $ch = curl_init($config['userinfo_url']);
-    curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: Bearer ' . $session_access_token));
-    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    $response = curl_exec($ch);
-    if (PHP_VERSION_ID < 80000) curl_close($ch);
-    $userInfo = json_decode($response, true);
+    $userInfo = FN_OAuthRequest($config['userinfo_url'], $session_access_token);
+    //GitHub gives in /user only the public email, maybe none: the address used is the primary one, if verified
+    if (is_array($userInfo) && parse_url($config['userinfo_url'], PHP_URL_HOST) == "api.github.com")
+    {
+        unset($userInfo['email']);
+        $emails = FN_OAuthRequest("https://api.github.com/user/emails", $session_access_token);
+        foreach (is_array($emails) ? $emails : array() as $item)
+        {
+            if (!empty($item['primary']) && !empty($item['verified']) && !empty($item['email']))
+            {
+                $userInfo['email'] = $item['email'];
+            }
+        }
+        if (!empty($userInfo['avatar_url']))
+        {
+            $userInfo['picture'] = $userInfo['avatar_url'];
+        }
+    }
     FN_SetSessionValue("session_provider", $session_provider);
     $user_email = isset($userInfo['email']) ? $userInfo['email'] : "";
     //when the provider says whether the email is verified (email_verified in OpenID Connect, verified_email in Google v2) it must be true
@@ -1191,6 +1194,41 @@ function FN_ManageLoginWithOpenAuthentication()
     {
         FN_Logout();
     }
+}
+
+/**
+ * Call an endpoint of an OAuth provider and decode its JSON answer.
+ *
+ * Accept: application/json is needed by GitHub, which otherwise answers the
+ * token request with a form encoded body; the GitHub API also refuses requests
+ * without a User-Agent.
+ *
+ * @param string $url
+ * @param string $accessToken sent as Bearer token, "" for none
+ * @param array|null $postFields form fields of a POST, null for a GET
+ * @return array|null null when the call fails or the answer is not JSON
+ */
+function FN_OAuthRequest($url, $accessToken = "", $postFields = null)
+{
+    $headers = array("Accept: application/json", "User-Agent: FINIS");
+    if ($accessToken != "")
+    {
+        $headers[] = "Authorization: Bearer $accessToken";
+    }
+    $ch = curl_init($url);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
+    if ($postFields !== null)
+    {
+        curl_setopt($ch, CURLOPT_POST, 1);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, http_build_query($postFields));
+    }
+    $response = curl_exec($ch);
+    if (PHP_VERSION_ID < 80000) curl_close($ch);
+    $data = is_string($response) ? json_decode($response, true) : null;
+    return is_array($data) ? $data : null;
 }
 
 function generateSecurePassword($length = 12)

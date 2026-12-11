@@ -763,6 +763,15 @@ Helpers in `src/include/auth/local.php`; the login module
     unless `$_FN['username_case_sensitive']`), and logged in with the saved username. If it
     is not created (e.g. another account already has that username), nobody is logged in
     and the refusal is logged.
+    Redirect URI: `FN_OAuthRedirectUri($id)` (`{siteurl}{selfscript}?fnloginprovider=<id>`),
+    also the `url` of `FN_GetOpenAuthProviders()`. Token and userinfo calls go through
+    `FN_OAuthRequest($url, $accessToken, $postFields)` (Accept JSON, User-Agent, timeouts,
+    null on failure). When `userinfo_url` is on `api.github.com` the email is the primary
+    verified one of `/user/emails`, never the public one of `/user`. The control center page
+    `users_and_groups/oauth_providers` has presets (Google, Microsoft `consumers`, Facebook,
+    GitHub, LinkedIn): a POST with a token inserts a disabled record and opens it; the edit
+    form shows the redirect URI, the presets are matched by the host of `auth_url`. The
+    per-provider instructions live only in its `help/section.<lang>.html`.
 *   **Random values**: tokens, captcha codes and generated passwords use `random_bytes` or
     `random_int`; do not use `rand`, `mt_rand` or `uniqid` for anything secret.
 

@@ -1702,10 +1702,24 @@ function FN_GetOpenAuthProviders()
         foreach ($recs as $k => $rec) {
             $filepath = $table->getFilePath($rec, "avatar");
             $recs[$k]['urlimage'] = $filepath ? $_FN['siteurl'] . $filepath : false;
-            $recs[$k]['url'] = $_FN['siteurl'] . "{$_FN['selfscript']}?fnloginprovider=" . $rec['id'];
+            $recs[$k]['url'] = FN_OAuthRedirectUri($rec['id']);
         }
     }
     return $recs ? $recs : array();
+}
+
+/**
+ * Address of the login with an OAuth provider, and the redirect URI to
+ * register with the provider: the provider sends the user back here.
+ *
+ * @global array $_FN
+ * @param string $providerId id of the record in fn_oauth_providers
+ * @return string
+ */
+function FN_OAuthRedirectUri($providerId)
+{
+    global $_FN;
+    return $_FN['siteurl'] . "{$_FN['selfscript']}?fnloginprovider=" . rawurlencode($providerId);
 }
 
 /**

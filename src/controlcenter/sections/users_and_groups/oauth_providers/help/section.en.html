@@ -1,0 +1,39 @@
+<p>Users can log in with an account of an external service: the login form shows a "Continue with" button for each enabled provider. The user logged in is the one with the email address given by the provider; when no user has it and registration is enabled, a new user is created. An address the provider marks as not verified is refused.</p>
+<p><strong>Adding a provider</strong>: choose it under <strong>Add a provider</strong>. It is created disabled with its addresses and scope already filled in, and its page shows the <strong>redirect URI</strong> to register with the provider (<code>index.php?fnloginprovider=&lt;number of the record&gt;</code>). Create the application in the console of the provider, copy client ID and client secret into the form, tick <strong>enabled</strong> and save. The site must be reachable at the address of the redirect URI, normally with https.</p>
+<h4>Google</h4>
+<ol>
+<li>Open <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener">Google Auth Platform</a> and choose or create a project.</li>
+<li>The first time, fill in <strong>Branding</strong> (name of the app, support email) and under <strong>Audience</strong> choose <em>External</em>; publish the app so that everybody can log in, not only the test users.</li>
+<li><strong>Clients &gt; Create client</strong>, type <em>Web application</em>, add the redirect URI under <em>Authorized redirect URIs</em>.</li>
+<li>Copy <em>Client ID</em> and <em>Client secret</em>.</li>
+</ol>
+<h4>Microsoft</h4>
+<ol>
+<li>Open <a href="https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade" target="_blank" rel="noopener">Microsoft Entra, App registrations</a> &gt; <strong>New registration</strong>.</li>
+<li>Supported account types: <em>Personal Microsoft accounts only</em>. Redirect URI: platform <em>Web</em>, the address shown by FINIS.</li>
+<li>The <em>Application (client) ID</em> is the client ID. Under <strong>Certificates &amp; secrets &gt; New client secret</strong> copy the <em>Value</em> (not the Secret ID). The secret expires: write down the date and replace it before then.</li>
+</ol>
+<p>The preset accepts personal accounts (<code>consumers</code> in the addresses), whose email is verified by Microsoft. To log in the accounts of one organisation, register the app as <em>single tenant</em> and replace <code>consumers</code> with the Directory (tenant) ID in auth url and token url. Do not use <code>common</code> or <code>organizations</code>: Microsoft does not verify the address of those accounts, and the administrator of any other tenant could log in as one of your users.</p>
+<h4>Facebook</h4>
+<ol>
+<li>Open <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">Meta for Developers</a> &gt; <strong>Create app</strong>, use case <em>Authenticate and request data from users with Facebook Login</em>.</li>
+<li>In <strong>Facebook Login &gt; Settings</strong> add the redirect URI under <em>Valid OAuth Redirect URIs</em>. Check that the <em>email</em> permission is in the use case.</li>
+<li>In <strong>App settings &gt; Basic</strong> copy <em>App ID</em> (client ID) and <em>App secret</em> (client secret), fill in privacy policy URL and data deletion URL, then switch the app to <em>Live</em>.</li>
+</ol>
+<p>A Facebook account without an email address cannot log in.</p>
+<h4>GitHub</h4>
+<ol>
+<li>Open <a href="https://github.com/settings/developers" target="_blank" rel="noopener">GitHub, Developer settings</a> &gt; <strong>OAuth Apps &gt; New OAuth App</strong> (for an organisation: settings of the organisation &gt; Developer settings).</li>
+<li>Homepage URL: the address of the site. Authorization callback URL: the redirect URI.</li>
+<li>Copy the <em>Client ID</em>, then <strong>Generate a new client secret</strong> and copy it.</li>
+</ol>
+<p>FINIS uses the primary email address of the GitHub account, only if verified, even when it is not public.</p>
+<h4>LinkedIn</h4>
+<ol>
+<li>Open <a href="https://www.linkedin.com/developers/apps" target="_blank" rel="noopener">LinkedIn Developers</a> &gt; <strong>Create app</strong> (it must be linked to a LinkedIn company page).</li>
+<li>Under <strong>Products</strong> request <em>Sign In with LinkedIn using OpenID Connect</em>.</li>
+<li>Under <strong>Auth</strong> add the redirect URI to <em>Authorized redirect URLs for your app</em> and copy <em>Client ID</em> and <em>Primary Client Secret</em>.</li>
+</ol>
+<h4>Other providers</h4>
+<p><strong>Other provider</strong> opens an empty form. Any OAuth 2 or OpenID Connect provider works if its userinfo url answers to the access token (<code>Authorization: Bearer</code>) with a JSON object that contains <code>email</code>: take auth url, token url, userinfo url and scope from its documentation (for OpenID Connect they are in <code>/.well-known/openid-configuration</code>, scope <code>openid email profile</code>). Apple and X are not supported: Apple sends the email only in the id_token, X does not give it.</p>
+<p><strong>Image</strong>: optional, shown in the button of the login form. Use the official logo of the provider, following its brand rules.</p>
