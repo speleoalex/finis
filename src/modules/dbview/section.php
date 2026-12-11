@@ -185,7 +185,10 @@ else
         switch ($op)
         {
             case "offlineform":
-                if ($id)
+                // the address works only while the section offers the offline forms
+                if (empty($config['enable_offlineform']))
+                    $html .= FN_Translate("you may not do that");
+                elseif ($id)
                     $dbview->GenOfflineUpdate($id);
                 else
                     $dbview->GenOfflineInsert();

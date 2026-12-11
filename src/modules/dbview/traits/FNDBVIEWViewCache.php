@@ -16,7 +16,8 @@
  * their number is bounded by the data, not by the traffic. A file is valid
  * when it is newer than the tables of the sheet ($_FN['dbview_view_cache_tables']
  * [section] = table names, default the table of the section: the "updated"
- * stamp touched by XMETATable at every write) and than the code that renders
+ * stamp touched by XMETATable at every write), than the settings of the section
+ * (fncf_<section>) and than the code that renders
  * it (the files of the section, of dbview and of the forms, plus
  * $_FN['dbview_view_cache_files'] = extra glob patterns), and younger than its
  * validity. A record saved or deleted from dbview drops its own files at once.
@@ -124,6 +125,8 @@ trait FNDBVIEWViewCache
             $tables = $_FN['dbview_view_cache_tables'][$mod];
         elseif (!empty($this->config['tables']))
             $tables = array($this->config['tables']);
+        // the settings of the section (e.g. a button switched off) change the sheet too
+        $tables[] = "fncf_" . preg_replace('/[^A-Za-z0-9_]/', '', $mod);
         foreach ($tables as $table)
         {
             $dir = "{$_FN['datadir']}/{$_FN['database']}/$table";

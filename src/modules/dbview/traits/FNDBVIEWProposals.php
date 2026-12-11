@@ -577,8 +577,15 @@ trait FNDBVIEWProposals
             $lines[] = $this->ProposalText("discarded fields") . ": " . implode(", ", $this->ProposalFieldTitles($Table, $rejected, $_FN['lang_default']));
         if (count($rows) > 0)
             $lines[] = $this->ProposalText("linked records added") . ": " . count($rows);
-        $lines[] = $this->ProposalText("reviewed by") . " {$_FN['user']}";
-        $this->ProposalNotify(array($proposal['username']), $text, $this->ProposalRecordLink($id_record, $proposal['id']), false, $lines);
+        $lines[] = $this->ProposalText("reviewed by") . " " . $this->ProposalReviewerName();
+        $link = $this->ProposalRecordLink($id_record, $proposal['id']);
+        $this->ProposalNotify(array($proposal['username']), $text, $link, false, $lines);
+        $outcomes = array(
+            "accepted" => "proposal accepted by",
+            "partial" => "proposal partially accepted by",
+            "rejected" => "proposal discarded by",
+        );
+        $this->ProposalNotifyReviewed($outcomes[$status], $link, $lines, $proposal, $Table->xmltable->GetRecordByPrimaryKey($id_record));
 
         $messages = array(
             "accepted" => "proposal accepted",
@@ -851,7 +858,10 @@ trait FNDBVIEWProposals
 
         $title = $this->ProposalRecordTitle($record ? $record : $this->ProposalValues($proposal));
         $text = $this->ProposalText($record ? "your proposed new record has been accepted" : "your proposed new record has been discarded") . ": {$_FN['sectionvalues']['title']} - $title";
-        $this->ProposalNotify(array($proposal['username']), $text, $this->ProposalRecordLink($record ? $record[$pk] : "", $proposal['id']), false, array($this->ProposalText("reviewed by") . " {$_FN['user']}"));
+        $lines = array($this->ProposalText("reviewed by") . " " . $this->ProposalReviewerName());
+        $link = $this->ProposalRecordLink($record ? $record[$pk] : "", $proposal['id']);
+        $this->ProposalNotify(array($proposal['username']), $text, $link, false, $lines);
+        $this->ProposalNotifyReviewed($record ? "proposed new record accepted by" : "proposed new record discarded by", $link, $lines, $proposal);
 
         if (!$record)
             return FN_HtmlAlert(FN_Translate("proposal discarded")) . $this->ProposalsListPage();
@@ -1765,6 +1775,35 @@ trait FNDBVIEWProposals
         $text = $this->ProposalText("proposal changed by") . " {$_FN['user']}: $title";
         $this->ProposalNotify($this->ProposalReviewers($id_record !== "" ? $record : array()), $text, $link, true, array(), $proposal, $id_record !== "" ? $record : null);
         return true;
+    }
+
+    /**
+     * Name of the current user for the messages of the reviews (see ProposalUserName)
+     * @return string
+     */
+    protected function ProposalReviewerName()
+    {
+        global $_FN;
+        return $this->ProposalUserName($_FN['user']);
+    }
+
+    /**
+     * Tells the other reviewers and mailalert how a proposal has been reviewed and by whom,
+     * so that they know it has been dealt with. The author has their own message.
+     * @param string $outcome message key, followed by the name of the reviewer
+     * @param string $link
+     * @param array $lines lines of the message to the author
+     * @param array $proposal
+     * @param array|null $record the record of a proposed change, as it is after the review
+     */
+    protected function ProposalNotifyReviewed($outcome, $link, $lines, $proposal, $record = null)
+    {
+        global $_FN;
+        $title = "{$_FN['sectionvalues']['title']} - " . $this->ProposalRecordTitle(is_array($record) ? $record : $this->ProposalValues($proposal));
+        $text = $this->ProposalText($outcome) . " " . $this->ProposalReviewerName() . ": $title";
+        $reviewers = array_values(array_diff($this->ProposalReviewers(is_array($record) ? $record : array()), array($proposal['username'])));
+        array_unshift($lines, $this->ProposalText("proposed by") . " {$proposal['username']}");
+        $this->ProposalNotify($reviewers, $text, $link, true, $lines, $proposal, $record);
     }
 
     /**
