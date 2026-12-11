@@ -241,7 +241,35 @@ display errors.
     (a section adds its own `sections/<id>/header.php` and `style.css`): a module of the
     application or of an extension puts them in its sections.
 *   `FN_FinisPathToApplicationPath()` does not look in the extensions: it copies a missing FINIS
-    file into the application folder and returns the relative path.
+    file into the application folder and returns the relative path (a file outside `src/` is
+    copied once, when missing).
+
+## Files copied into the site
+
+`src/include/functions_copiedfiles.inc.php`. `FN_FinisPathToApplicationPath()` (so `FN_PathSite()`,
+`FN_FromTheme()`, `FN_IncludeJS()`) and `FNCC_UI_PublishAsset()` go through
+`FN_CopiedFilePublish($source, $copy, $relPath, $overwriteUnknown = false)`: it copies a missing
+file, and when the FINIS file is newer than the copy it compares them with the register
+`{datadir}/finis_copied_files.php` (`<?php exit(0); ?>` + JSON, `relPath => {source: sha1 of the
+FINIS file the copy was made from, seen: "mtime:mtime" last examined}`).
+
+*   `FN_CopiedFileStatus()`: `current`, `outdated` (copy = registered hash, refreshed by itself),
+    `customized` (FINIS = registered hash, kept), `conflict`, `unknown` (not registered: kept,
+    replaced only by `FNCC_UI_PublishAsset()`, the control center assets were always refreshed).
+*   The register is created at its first use by `FN_CopiedFilesRegister()`, registering the
+    copies equal to FINIS. `FN_CopiedFilesFind()` lists the copies: same path under the site and
+    FINIS in `FN_CopiedFilesFolders()` (`controlcenter`, `images`, `include/javascripts`,
+    `modules`, `themes`) or in the register, `.php` files excluded.
+*   `FN_CopiedFileReplace($source, $copy, $relPath, $backup)` saves the old copy in
+    `{datadir}/_backup/copied_files/` when `$backup`. Control center page
+    `utilities/update`: replace or keep each copy, update all the outdated ones (POST with a token).
+*   Keys are relative paths without `./` or `//`. Do not call `FN_FromTheme()`/`FN_PathSite()`
+    just to test a path: they copy the file into the site.
+
+`FN_HtaccessDenyGit()` (from `autoexec.d/00_autobuild.php`): when a `.git` is in the site, in
+`src_finis` or its parent, puts `RedirectMatch 404 /\.git` (block `# BEGIN deny-git (Finis)`,
+markers that do not match the `# BEGIN Finis` regex of `FN_BuildHtaccess()`) at the top of the
+site `.htaccess`.
 *   The installer (`FN_Install()`) copies the `sections/` and `misc/fndatabase/` of the
     extensions into the site once, at the first install.
 

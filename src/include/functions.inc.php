@@ -1119,7 +1119,6 @@ function FN_GetMessagesFromFolder($folder)
     $tmp_theme = false;
     $rel_folder = str_replace($_FN['src_finis'], "", $folder);
     if (file_exists("$folder/languages/{$_FN['lang']}/lang.csv")) {
-        $foldertheme = FN_FromTheme("$folder/languages/{$_FN['lang']}/lang.csv");
         $tmp = FN_GetMessagesFromCsv("$folder/languages/{$_FN['lang']}/lang.csv");
     } elseif (file_exists("$folder/languages/en/lang.csv")) {
         $tmp = FN_GetMessagesFromCsv("$folder/languages/en/lang.csv");
@@ -1743,8 +1742,12 @@ function FN_FinisPathToApplicationPath($filepath, $urlAbsolute = false)
     // Construct destination path
     $destPath = FN_NormalizePath("$siteRoot{$_FN['slash']}$relPath");
 
-    // Copy file if it doesn't exist
-    if (!file_exists($destPath)) {
+    if (strpos($normalizedFilepath, $normalizedSourceRoot . $ds) === 0) {
+        // "./x" and "x//y" name the same copy as "x" and "x/y" in the register
+        $registerKey = preg_replace('#(^|/)(\./)+#', '$1', preg_replace('#/+#', '/', $relPath));
+        FN_CopiedFilePublish($filepath, $destPath, $registerKey);
+    } elseif (!file_exists($destPath)) {
+        // A file outside FINIS (an extension): copied once, not in the register
         FN_Copy($filepath, $destPath, true);
     }
     if (is_dir($filepath)) {
@@ -1759,6 +1762,43 @@ function FN_FinisPathToApplicationPath($filepath, $urlAbsolute = false)
 
     // Return absolute URL if requested
     return $urlAbsolute ? $_FN['siteurl'] . $relPath : $relPath;
+}
+
+/**
+ * Keep the git folders out of the web.
+ *
+ * When FINIS or the site is a git checkout under the document root, .git/
+ * can be downloaded: sources, history and a token written in the url of a
+ * remote. When a .git is found next to the site or to FINIS, a block is put at
+ * the top of the .htaccess of the site. mod_alias, so it works without
+ * mod_rewrite; Apache only, nginx ignores the file. The markers must not
+ * contain "# BEGIN Finis" or "# END Finis": FN_BuildHtaccess() replaces
+ * everything between those two.
+ *
+ * @global array $_FN
+ */
+function FN_HtaccessDenyGit()
+{
+    global $_FN;
+    $site = $_FN['src_application'];
+    $candidates = array("$site/.git", "{$_FN['src_finis']}/.git", dirname($_FN['src_finis']) . "/.git");
+    $found = false;
+    foreach ($candidates as $candidate) {
+        if (file_exists($candidate)) {
+            $found = true;
+            break;
+        }
+    }
+    if (!$found) {
+        return;
+    }
+    $file = "$site/.htaccess";
+    $contents = file_exists($file) ? (string)file_get_contents($file) : "";
+    if (strpos($contents, "# BEGIN deny-git (Finis)") !== false) {
+        return;
+    }
+    $block = "# BEGIN deny-git (Finis)\n<IfModule mod_alias.c>\nRedirectMatch 404 /\\.git\n</IfModule>\n# END deny-git (Finis)\n";
+    FN_Write(FN_FixNewline($block . $contents), $file);
 }
 
 function FN_getCountryFlag($countryCode, $UnicodeCh = false)

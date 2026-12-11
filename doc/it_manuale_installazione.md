@@ -187,6 +187,19 @@ Quando mod_rewrite è attivo (impostazione `enable_mod_rewrite`, attiva per defa
 
 FINIS rileva mod_rewrite con `apache_get_modules()` (PHP come modulo di Apache) o con la variabile d'ambiente `HTTP_MOD_REWRITE=On`. Con PHP-FPM o CGI impostare `enable_mod_rewrite` a 2 (forza) oppure scrivere le regole a mano. Se `.htaccess` non è scrivibile, gli URL leggibili vengono disattivati. Per un sito in una sottocartella le regole `/.well-known` vanno anche nel `.htaccess` della radice del dominio: vedere la [guida MCP](it_guida_mcp.md).
 
+### Cartelle git
+Quando c'è un `.git` nella cartella del sito, in FINIS o nella cartella che contiene FINIS (FINIS come checkout o submodule git), `index.php` mette questo blocco in cima al `.htaccess` del sito, così nessun percorso che inizia con `.git` (`.git/`, `.gitmodules`, `.github/`, ...) si può scaricare:
+
+```apache
+# BEGIN deny-git (Finis)
+<IfModule mod_alias.c>
+RedirectMatch 404 /\.git
+</IfModule>
+# END deny-git (Finis)
+```
+
+Viene scritto una volta e resta quando il blocco Finis viene riscritto. Copre solo la cartella del sito e quello che sta sotto: un checkout che contiene il sito (il sito in una sottocartella del repository) va negato nel `.htaccess` della cartella del repository o tenuto fuori dalla document root. Con altri server web negare i percorsi `.git` nella loro configurazione.
+
 ### Altri Server Web
 Gli indirizzi `index.php?...` funzionano senza riscritture. Per gli URL leggibili o il login OAuth dei client MCP, tradurre le regole del blocco `# BEGIN Finis` e controllare che l'intestazione `Authorization` arrivi a PHP.
 

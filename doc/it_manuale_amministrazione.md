@@ -432,6 +432,16 @@ Per mantenere il sistema sicuro e aggiornato:
 2. Effettua un backup completo prima di aggiornare
 3. Se vuoi, attiva **Sito in manutenzione** in **Impostazioni generali → Configurazione generale**
 4. Sostituisci i sorgenti di FINIS con la nuova versione, poi segui la [guida alla migrazione](it_guida_migrazione.md) per le modifiche che richiedono un intervento
+5. Apri **Utilità → Aggiornamenti** per controllare i file di FINIS copiati nel sito
+
+#### File copiati nel sito
+FINIS copia alcuni suoi file nella cartella del sito (CSS, JavaScript, immagini, modelli delle pagine dei moduli e dei temi) e da quel momento il sito usa la copia. Il registro `misc/finis_copied_files.php` tiene, per ogni copia, il file di FINIS da cui è nata:
+
+- una copia non modificata si aggiorna da sola la prima volta che serve dopo che FINIS l'ha cambiata;
+- una copia modificata nel sito resta com'è;
+- **Utilità → Aggiornamenti** elenca le copie diverse da FINIS. Per ognuna puoi sostituirla con il file di FINIS (la copia vecchia viene salvata in `misc/_backup/copied_files/`) oppure tenerla. Tenerla la segna come modificata: se FINIS cambia di nuovo il file, torna nell'elenco.
+
+La prima volta che il registro viene creato, le copie uguali a FINIS vengono registrate. Le altre sono state fatte da una versione precedente o modificate a mano, e niente dice quale delle due: restano nell'elenco come "diverse da FINIS" finché non decidi, una volta sola per ogni file. `sections/` e la cartella dei dati non vengono mai toccati.
 
 ## Strumenti Avanzati
 

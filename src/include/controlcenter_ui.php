@@ -84,9 +84,10 @@ function FNCC_UI_Attributes($attributes)
 /**
  * Copy an asset of FINIS into the application and return its public url.
  *
- * FN_PathSite() only copies a file that is missing: during an upgrade the
- * stale copy would stay in the site, so the modification time is compared.
- * The ?v= of the url is that same time, so the browser cache follows.
+ * FN_CopiedFilePublish() refreshes the copy when FINIS changes it, and also
+ * a copy made before the register existed: the control center assets were
+ * always refreshed. A copy edited in the site is kept.
+ * The ?v= of the url is the date of the copy, so the browser cache follows.
  *
  * @param string $file path relative to the FINIS sources
  * @return string url of the published file
@@ -100,15 +101,7 @@ function FNCC_UI_PublishAsset($file)
     {
         return "";
     }
-    if (!file_exists($destination) || filemtime($source) > filemtime($destination))
-    {
-        FN_Copy($source, $destination, true);
-        // PHP keeps the result of stat() in a cache: without this the date
-        // below would still be the one of the file just replaced, the address
-        // would not change, and browsers would keep serving the old file from
-        // their own cache - exactly what ?v= is there to prevent.
-        clearstatcache(true, $destination);
-    }
+    FN_CopiedFilePublish($source, $destination, $file, true);
     $version = @filemtime($destination);
     return $_FN['siteurl'] . $file . ($version ? "?v=$version" : "");
 }

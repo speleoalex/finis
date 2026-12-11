@@ -432,6 +432,16 @@ To keep the system secure and updated:
 2. Perform a complete backup before updating
 3. Optionally enable **Site in maintenance** in **Global settings > Website setup**
 4. Replace the FINIS source files with the new version, then follow the [migration guide](en_migration_guide.md) for the changes that need an action
+5. Open **Utilities > Updates** to check the files of FINIS copied into the site
+
+#### Files copied into the site
+FINIS copies some of its files into the site folder (CSS, JavaScript, images, page templates of the modules and themes) and from then on the site uses the copy. The register `misc/finis_copied_files.php` keeps, for each copy, the FINIS file it was made from:
+
+- a copy that was not edited is refreshed by itself the first time it is used after FINIS changed it;
+- a copy edited in the site is kept;
+- **Utilities > Updates** lists the copies different from FINIS. For each one you can replace it with the FINIS file (the old copy is saved in `misc/_backup/copied_files/`) or keep it. Keeping it marks it as edited: if FINIS changes the file again, it is shown again.
+
+The first time the register is created, the copies equal to FINIS are registered. The others were made by an older version or edited by hand, and nothing tells which: they are listed as "different from FINIS" until you decide, once for each file. `sections/` and the data folder are never touched.
 
 ## Advanced Tools
 

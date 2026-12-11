@@ -42,7 +42,9 @@ Quando FINIS cerca un modulo, una pagina del pannello di controllo o un file di 
 guarda prima nell'applicazione, poi in FINIS, poi nelle estensioni registrate. I file di FINIS
 che servono al browser (immagini, CSS, JavaScript) vengono copiati nella cartella
 dell'applicazione al primo utilizzo (`FN_PathSite()`): `src/` può quindi stare fuori dalla
-radice web.
+radice web. Una copia viene aggiornata quando FINIS cambia il file e la copia non è stata
+modificata (registro `{datadir}/finis_copied_files.php`, pagina **Utilità → Aggiornamenti** del
+pannello di controllo).
 
 ### La Classe FINIS
 L'`index.php` di un sito:

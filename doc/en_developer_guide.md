@@ -41,7 +41,9 @@ The application folder can contain:
 When FINIS looks for a module, a control center page or a configuration file it searches the
 application first, then FINIS, then the registered extensions. Files of FINIS that the browser
 needs (images, CSS, JavaScript) are copied into the application folder at their first use
-(`FN_PathSite()`), so `src/` does not have to be under the web root.
+(`FN_PathSite()`), so `src/` does not have to be under the web root. A copy is refreshed when
+FINIS changes the file and the copy was not edited (register `{datadir}/finis_copied_files.php`,
+page **Utilities > Updates** of the control center).
 
 ### The FINIS Class
 The `index.php` of a site:

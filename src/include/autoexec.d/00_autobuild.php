@@ -36,8 +36,12 @@ if (!is_writable("{$_FN['src_application']}/sections/"))
 }
 
 FN_InitTables();
-//---mod rewrite ----->
 $checkk_index = basename(FN_GetParam("PHP_SELF", $_SERVER));
+if ($checkk_index == "index.php")
+{
+    FN_HtaccessDenyGit();
+}
+//---mod rewrite ----->
 if ($checkk_index == "index.php" && $_FN['enable_mod_rewrite'] > 0 && file_exists("{$_FN['src_finis']}/include/finis.php"))
 {
     header("Cache-Control: no-cache");

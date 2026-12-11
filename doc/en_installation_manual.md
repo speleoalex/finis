@@ -187,6 +187,19 @@ When mod_rewrite is enabled (setting `enable_mod_rewrite`, enabled by default) a
 
 FINIS detects mod_rewrite with `apache_get_modules()` (PHP as an Apache module) or the environment variable `HTTP_MOD_REWRITE=On`. With PHP-FPM or CGI set `enable_mod_rewrite` to 2 (force) or write the rules by hand. If `.htaccess` cannot be written, the friendly URLs are disabled. For a site in a subfolder, the `/.well-known` rules must also be in the `.htaccess` of the domain root: see the [MCP guide](en_mcp_guide.md).
 
+### Git Folders
+When a `.git` is found in the site folder, in FINIS or in the folder that contains FINIS (FINIS as a git checkout or submodule), `index.php` puts this block at the top of the `.htaccess` of the site, so that no path starting with `.git` (`.git/`, `.gitmodules`, `.github/`, ...) can be downloaded:
+
+```apache
+# BEGIN deny-git (Finis)
+<IfModule mod_alias.c>
+RedirectMatch 404 /\.git
+</IfModule>
+# END deny-git (Finis)
+```
+
+It is written once and kept when the Finis block is rewritten. It covers only the site folder and what is below it: a checkout that contains the site (the site in a subfolder of the repository) must be denied in the `.htaccess` of the repository folder or outside the document root. With other web servers deny the `.git` paths in their configuration.
+
 ### Other Web Servers
 The `index.php?...` addresses work without rewriting. To use friendly URLs or the OAuth login of the MCP clients, translate the rules of the `# BEGIN Finis` block and make sure that the `Authorization` header reaches PHP.
 
