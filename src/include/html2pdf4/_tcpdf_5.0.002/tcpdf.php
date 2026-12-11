@@ -5614,7 +5614,7 @@ if (!class_exists('TCPDF', false)) {
 		protected function _toJPEG($image) {
 			$tempname = @tempnam(K_PATH_CACHE, 'jpg_');
 			imagejpeg($image, $tempname, $this->jpeg_quality);
-			imagedestroy($image);
+			if (PHP_VERSION_ID < 80000) imagedestroy($image);
 			$retvars = $this->_parsejpeg($tempname);
 			// tidy up by removing temporary image
 			unlink($tempname);
@@ -5633,7 +5633,7 @@ if (!class_exists('TCPDF', false)) {
 		protected function _toPNG($image) {
 			$tempname = @tempnam(K_PATH_CACHE, 'jpg_');
 			imagepng($image, $tempname);
-			imagedestroy($image);
+			if (PHP_VERSION_ID < 80000) imagedestroy($image);
 			$retvars = $this->_parsepng($tempname);
 			// tidy up by removing temporary image
 			unlink($tempname);
@@ -5851,14 +5851,14 @@ if (!class_exists('TCPDF', false)) {
 			// create temp alpha file
 			$tempfile_alpha = @tempnam(K_PATH_CACHE, 'mska_');
 			imagepng($imgalpha, $tempfile_alpha);
-			imagedestroy($imgalpha);
+			if (PHP_VERSION_ID < 80000) imagedestroy($imgalpha);
 			// extract image without alpha channel
 			$imgplain = imagecreatetruecolor($wpx, $hpx);
 			imagecopy($imgplain, $img, 0, 0, 0, 0, $wpx, $hpx);
 			// create temp image file
 			$tempfile_plain = @tempnam(K_PATH_CACHE, 'mskp_');
 			imagepng($imgplain, $tempfile_plain);
-			imagedestroy($imgplain);
+			if (PHP_VERSION_ID < 80000) imagedestroy($imgplain);
 			// embed mask image
 			$imgmask = $this->Image($tempfile_alpha, $x, $y, $w, $h, 'PNG', '', '', $resize, $dpi, '', true, false);
 			// embed image, masked with previously embedded mask
@@ -18566,7 +18566,7 @@ if (!class_exists('TCPDF', false)) {
 				$this->Error($error_message);
 			}
 			// free this XML parser
-			xml_parser_free($this->parser);
+			if (PHP_VERSION_ID < 80000) xml_parser_free($this->parser);
 			// restore previous graphic state
 			$this->_out($this->epsmarker.'Q');
 			// restore  graphic vars

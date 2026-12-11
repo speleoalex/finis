@@ -1090,7 +1090,7 @@ function FN_ManageLoginWithOpenAuthentication()
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 
             $response = curl_exec($ch);
-            curl_close($ch);
+            if (PHP_VERSION_ID < 80000) curl_close($ch);
             $tokenData = json_decode($response, true);
             if (isset($tokenData['access_token']))
             {
@@ -1111,7 +1111,7 @@ function FN_ManageLoginWithOpenAuthentication()
     curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: Bearer ' . $session_access_token));
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     $response = curl_exec($ch);
-    curl_close($ch);
+    if (PHP_VERSION_ID < 80000) curl_close($ch);
     $userInfo = json_decode($response, true);
     FN_SetSessionValue("session_provider", $session_provider);
     $user_email = isset($userInfo['email']) ? $userInfo['email'] : "";

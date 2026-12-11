@@ -280,7 +280,7 @@ if (FN_IsAdmin() || $_FN['user'] != "")
             ob_end_clean();
             header("Content-type: image/jpeg");
             imagejpeg($thumb);
-            imagedestroy($thumb);
+            if (PHP_VERSION_ID < 80000) imagedestroy($thumb);
             break;
     }
     echo "</div>";

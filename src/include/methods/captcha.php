@@ -168,7 +168,7 @@ foreach($color as $name=> $value)
 {
     imagecolordeallocate($image,$value);
 }
-imagedestroy($image);
+if (PHP_VERSION_ID < 80000) imagedestroy($image);
 
 
 

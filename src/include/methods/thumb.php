@@ -206,7 +206,7 @@ if ($usecache)
             mkdir("{$_FN['datadir']}/_THUMBS/");
     }
     $fname($thumb,$thumbcachefile);
-    imagedestroy($thumb);
+    if (PHP_VERSION_ID < 80000) imagedestroy($thumb);
     ob_get_clean();
     header("Location:".$thumbcachefile);
 }
@@ -223,7 +223,7 @@ else
         header("Content-type: image/jpeg");
     }
     $fname($thumb);
-    imagedestroy($thumb);
+    if (PHP_VERSION_ID < 80000) imagedestroy($thumb);
 }
 /**
  * EXIF orientation of an image, 0 when unknown.

@@ -648,7 +648,7 @@ function FNUPD_HttpGet($url, $userAgent)
         curl_setopt_array($curl, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_USERAGENT => $userAgent, CURLOPT_FOLLOWLOCATION => true));
         $body = curl_exec($curl);
         $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
-        curl_close($curl);
+        if (PHP_VERSION_ID < 80000) curl_close($curl);
         return ($status == 200) ? $body : false;
     }
     if (ini_get("allow_url_fopen"))
