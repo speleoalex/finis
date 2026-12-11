@@ -84,6 +84,15 @@ $actionButton = function ($name, $action, $label, $relPath = "", $variant = "") 
         . "</form> ";
 };
 
+/**
+ * "2026.12.11.236 (568b14a)", only the short hash when the number is not known.
+ */
+$versionLabel = function ($version, $commit)
+{
+    $short = substr($commit, 0, 7);
+    return ($version !== "") ? "$version ($short)" : $short;
+};
+
 $pre = function ($text)
 {
     return "<pre style=\"white-space:pre-wrap;overflow-wrap:anywhere\"><code>" . FNCC_UI_Escape($text) . "</code></pre>";
@@ -124,7 +133,7 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
         }
         elseif (count($fetch['incoming']) == 0)
         {
-            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date"), "success");
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date") . ": " . $versionLabel($git['version'], $git['settings']['commit']), "success");
         }
         elseif (!$fetch['fastforward'])
         {
@@ -132,6 +141,7 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
         }
         else
         {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . $versionLabel($git['version'], $git['settings']['commit']) . " → " . $versionLabel($fetch['version'], $fetch['commit']), "warning");
             $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("commits to install")) . ": " . count($fetch['incoming']) . "</p>" . $pre(implode("\n", $fetch['incoming']));
             if (count($fetch['submodules']) > 0)
             {
@@ -149,7 +159,7 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
         }
         elseif ($remote['commit'] === $git['settings']['commit'])
         {
-            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date"), "success");
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date") . ": " . $versionLabel($git['version'], $git['settings']['commit']), "success");
         }
         elseif ($git['case'] === "B" && FNUPD_Git(array("merge-base", "--is-ancestor", $remote['commit'], "HEAD"), $git['repository']['worktree'], 30)['code'] === 0)
         {
@@ -169,7 +179,7 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
             }
             else
             {
-                $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . substr($remote['commit'], 0, 7), "warning");
+                $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . $versionLabel($git['version'], $git['settings']['commit']) . " → " . $versionLabel(FNUPD_RemoteVersion($git['version'], $commits), $remote['commit']), "warning");
             }
             if ($commits !== null && $commits['error'] !== "")
             {
@@ -207,12 +217,12 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
             {
                 @opcache_reset();
             }
-            $html .= FNCC_UI_Alert(FN_Translate("FINIS has been updated") . ": " . substr($update['old'], 0, 7) . " &rarr; " . substr($update['new'], 0, 7), "success", true);
+            $html .= FNCC_UI_Alert(FN_Translate("FINIS has been updated") . ": " . $versionLabel($update['old_version'], $update['old']) . " → " . $versionLabel($update['new_version'], $update['new']), "success");
             if ($update['submodules_error'] !== "")
             {
                 $html .= FNCC_UI_Alert(FN_Translate("the submodules could not be updated: run the commands below on the server"), "danger") . $pre($update['submodules_error']) . $pre(FNUPD_Commands($git));
             }
-            $html .= "<p>" . FNCC_UI_Escape(FN_Translate("to go back to the previous version")) . "</p>" . $pre(FNUPD_RollbackCommands($git, $update['old']));
+            $html .= "<p>" . FNCC_UI_Escape(FN_Translate("to go back to the previous version") . ": " . $versionLabel($update['old_version'], $update['old'])) . "</p>" . $pre(FNUPD_RollbackCommands($git, $update['old']));
             $git = FNUPD_State();
         }
     }
@@ -240,7 +250,7 @@ if ($git['settings'] !== null)
     {
         $rows[] = array(FNCC_UI_Escape(FN_Translate("repository")), "<code>" . FNCC_UI_Escape($git['repository']['worktree']) . "</code>" . ($git['owner'] !== "" ? " (" . FNCC_UI_Escape(FN_Translate("owner", "aa")) . ": " . FNCC_UI_Escape($git['owner']) . ")" : ""));
     }
-    $rows[] = array(FNCC_UI_Escape(FN_Translate("installed version")), "<code>" . FNCC_UI_Escape(substr($settings['commit'], 0, 7)) . "</code> " . FNCC_UI_Escape(trim($git['date'] . " " . $git['subject'])));
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("installed version")), ($git['version'] !== "" ? "<strong>" . FNCC_UI_Escape($git['version']) . "</strong> " : "") . "<code>" . FNCC_UI_Escape(substr($settings['commit'], 0, 7)) . "</code> " . FNCC_UI_Escape(trim($git['date'] . " " . $git['subject'])));
     $rows[] = array(FNCC_UI_Escape(FN_Translate("followed branch")), "<code>" . FNCC_UI_Escape($settings['remote'] . " " . $settings['remote_branch']) . "</code>" . ($settings['url'] !== "" && $settings['url'] !== $settings['remote'] ? " " . FNCC_UI_Escape($settings['url']) : ""));
 }
 $gitHtml = "<div class=\"fncc-tablewrap\"><table class=\"fncc-table\"><tbody>";

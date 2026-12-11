@@ -22,6 +22,10 @@
  * The update is only a fast forward: no stash, reset or merge. Local changes
  * that touch incoming files make git refuse, and its message is shown.
  *
+ * Version number (FNUPD_Version()): date of the commit and number of commits,
+ * e.g. 2026.12.11.236. It grows with every update, so the page can say from
+ * which version to which, and it needs no tags.
+ *
  * @package Finis_controlcenter
  * @license http://opensource.org/licenses/gpl-license.php GNU General Public License
  */
@@ -265,6 +269,66 @@ function FNUPD_InstalledCommit()
 }
 
 /**
+ * Version number recorded by the last deploy without git ("version
+ * 2026.12.11.236" next to the commit).
+ *
+ * @return string "" when not recorded
+ */
+function FNUPD_InstalledVersion()
+{
+    $contents = (string)@file_get_contents(FNUPD_InstalledFile());
+    return preg_match('/\bversion\s+([0-9]{4}\.[0-9]{2}\.[0-9]{2}\.[0-9]+)\b/', $contents, $match) ? $match[1] : "";
+}
+
+/**
+ * @param int $time committer date of the commit (unix time)
+ * @param int $count commits reachable from it, itself included
+ * @return string e.g. 2026.12.11.236; the date in UTC, as the GitHub API
+ *                gives it, so git and the API agree on the day
+ */
+function FNUPD_VersionNumber($time, $count)
+{
+    return gmdate("Y.m.d", $time) . ".$count";
+}
+
+/**
+ * Version number of a commit of a checkout.
+ *
+ * @param string $worktree
+ * @param string $rev commit, HEAD or FETCH_HEAD
+ * @return string "" when it cannot be computed
+ */
+function FNUPD_Version($worktree, $rev)
+{
+    // a shallow clone lacks the old commits: the count would be wrong
+    if (FNUPD_Git(array("rev-parse", "--is-shallow-repository"), $worktree, 20)['output'] !== "false")
+    {
+        return "";
+    }
+    $time = FNUPD_Git(array("log", "-1", "--format=%ct", $rev), $worktree, 20)['output'];
+    $count = FNUPD_Git(array("rev-list", "--count", $rev), $worktree, 60)['output'];
+    return (ctype_digit($time) && ctype_digit($count)) ? FNUPD_VersionNumber((int)$time, (int)$count) : "";
+}
+
+/**
+ * Version number of the remote commit without a fetch: the commits to install
+ * added to the installed number, the date of the newest one.
+ *
+ * @param string $installed version number of the installed commit
+ * @param array|null $commits FNUPD_RemoteCommits()
+ * @return string "" when it cannot be known
+ */
+function FNUPD_RemoteVersion($installed, $commits)
+{
+    if ($installed === "" || $commits === null || $commits['status'] !== "ahead" || $commits['head_time'] === 0)
+    {
+        return "";
+    }
+    $parts = explode(".", $installed);
+    return FNUPD_VersionNumber($commits['head_time'], (int)end($parts) + $commits['ahead']);
+}
+
+/**
  * Commit of a ref, read from the files of the repository.
  *
  * @param array $repository
@@ -485,13 +549,13 @@ function FNUPD_TrustRepository($repository)
  *
  * @global array $_FN
  * @return array case (A, B, C, D), repository, settings, reason (why not A),
- *               owner, date and subject of the commit, changes (local
- *               changes, git status lines)
+ *               owner, version, date and subject of the commit, changes
+ *               (local changes, git status lines)
  */
 function FNUPD_State()
 {
     global $_FN;
-    $state = array("case" => "D", "repository" => null, "settings" => null, "reason" => "", "owner" => "", "date" => "", "subject" => "", "changes" => array());
+    $state = array("case" => "D", "repository" => null, "settings" => null, "reason" => "", "owner" => "", "version" => "", "date" => "", "subject" => "", "changes" => array());
     $repository = FNUPD_Target();
     if ($repository === null)
     {
@@ -499,6 +563,7 @@ function FNUPD_State()
         if (!empty($_FN['update_remote']) || FNUPD_InstalledCommit() !== "")
         {
             $state['settings'] = FNUPD_Settings(null);
+            $state['version'] = FNUPD_InstalledVersion();
         }
         return $state;
     }
@@ -513,6 +578,7 @@ function FNUPD_State()
         return $state;
     }
     FNUPD_TrustRepository($repository);
+    $state['version'] = FNUPD_Version($repository['worktree'], "HEAD");
     $log = FNUPD_Git(array("log", "-1", "--format=%ci%n%s"), $repository['worktree'], 20);
     if ($log['code'] === 0)
     {
@@ -602,8 +668,10 @@ function FNUPD_HttpGet($url, $userAgent)
  * @return array|null null when the host is not supported; else status
  *               (ahead: commits to install, behind, diverged, identical),
  *               incoming (commits "hash date author: subject", newest first,
- *               at most 100), submodules ("path old -> new"), link (web page
- *               of the changes), error
+ *               at most 100), ahead (number of commits to install), head_time
+ *               (committer date of the remote commit, 0 when the API did not
+ *               list it: it lists at most 250 commits), submodules
+ *               ("path old -> new"), link (web page of the changes), error
  */
 function FNUPD_RemoteCommits($settings, $remoteCommit)
 {
@@ -612,7 +680,7 @@ function FNUPD_RemoteCommits($settings, $remoteCommit)
         return null;
     }
     $range = rawurlencode($settings['commit']) . "..." . rawurlencode($remoteCommit);
-    $result = array("status" => "", "incoming" => array(), "submodules" => array(), "error" => "",
+    $result = array("status" => "", "incoming" => array(), "ahead" => 0, "head_time" => 0, "submodules" => array(), "error" => "",
         "link" => "https://github.com/{$match[1]}/{$match[2]}/compare/$range");
     $body = FNUPD_HttpGet("https://api.github.com/repos/{$match[1]}/{$match[2]}/compare/$range", "FINIS");
     $data = ($body === false) ? null : json_decode($body, true);
@@ -622,6 +690,12 @@ function FNUPD_RemoteCommits($settings, $remoteCommit)
         return $result;
     }
     $result['status'] = $data['status'];
+    $result['ahead'] = isset($data['ahead_by']) ? (int)$data['ahead_by'] : 0;
+    $listed = isset($data['commits']) ? $data['commits'] : array();
+    if (count($listed) > 0 && count($listed) >= $result['ahead'])
+    {
+        $result['head_time'] = (int)strtotime(end($listed)['commit']['committer']['date']);
+    }
     foreach (array_reverse(isset($data['commits']) ? $data['commits'] : array()) as $commit)
     {
         $subject = strtok((string)$commit['commit']['message'], "\n");
@@ -678,19 +752,22 @@ function FNUPD_RemoteHead($state)
  *
  * @param array $state
  * @return array error, incoming (commits "hash date author subject"),
- *               fastforward (bool), submodules (changed pointers "path old new")
+ *               fastforward (bool), submodules (changed pointers "path old new"),
+ *               commit and version of the remote
  */
 function FNUPD_Fetch($state)
 {
     $worktree = $state['repository']['worktree'];
     $settings = $state['settings'];
-    $result = array("error" => "", "incoming" => array(), "fastforward" => false, "submodules" => array());
+    $result = array("error" => "", "incoming" => array(), "fastforward" => false, "submodules" => array(), "commit" => "", "version" => "");
     $fetch = FNUPD_Git(array("fetch", "--no-tags", $settings['remote'], $settings['remote_branch']), $worktree, 300);
     if ($fetch['code'] !== 0)
     {
         $result['error'] = $fetch['error'];
         return $result;
     }
+    $result['commit'] = FNUPD_Git(array("rev-parse", "FETCH_HEAD"), $worktree, 20)['output'];
+    $result['version'] = FNUPD_Version($worktree, "FETCH_HEAD");
     $log = FNUPD_Git(array("log", "-n", "100", "--format=%h %ci %an: %s", "HEAD..FETCH_HEAD"), $worktree, 60);
     $result['incoming'] = ($log['output'] === "") ? array() : explode("\n", $log['output']);
     $result['fastforward'] = FNUPD_Git(array("merge-base", "--is-ancestor", "HEAD", "FETCH_HEAD"), $worktree, 60)['code'] === 0;
@@ -710,14 +787,15 @@ function FNUPD_Fetch($state)
  * Fast forward to the followed branch, then the submodules (case A).
  *
  * @param array $state
- * @return array error, old, new (commits), submodules_error
+ * @return array error, old, new (commits), old_version, new_version,
+ *               submodules_error
  */
 function FNUPD_Update($state)
 {
     $worktree = $state['repository']['worktree'];
     $settings = $state['settings'];
     $old = FNUPD_Git(array("rev-parse", "HEAD"), $worktree, 20)['output'];
-    $result = array("error" => "", "old" => $old, "new" => $old, "submodules_error" => "");
+    $result = array("error" => "", "old" => $old, "new" => $old, "old_version" => $state['version'], "new_version" => "", "submodules_error" => "");
     $fetch = FNUPD_Git(array("fetch", "--no-tags", $settings['remote'], $settings['remote_branch']), $worktree, 300);
     if ($fetch['code'] !== 0)
     {
@@ -731,6 +809,7 @@ function FNUPD_Update($state)
         return $result;
     }
     $result['new'] = FNUPD_Git(array("rev-parse", "HEAD"), $worktree, 20)['output'];
+    $result['new_version'] = FNUPD_Version($worktree, "HEAD");
     if (count(FNUPD_Submodules($state['repository'])) > 0)
     {
         $submodules = FNUPD_Git(array("submodule", "update", "--init", "--recursive"), $worktree, 600);

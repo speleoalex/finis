@@ -294,6 +294,13 @@ holding `src_finis`, else, when that is a submodule, the superproject (its commi
 *   For `B`, `C`, `D` the commits come from `FNUPD_RemoteCommits()`: GitHub compare API
     (`https://github.com/<owner>/<repo>` only, null for other hosts), status ahead/behind/diverged,
     commits newest first, submodule pointers from the `Subproject commit` patches.
+*   Version number `FNUPD_VersionNumber()`: `gmdate("Y.m.d")` of the committer date and the commit
+    count, e.g. `2026.12.11.236` (UTC, so git `%ct` and the GitHub API agree on the day).
+    `FNUPD_Version($worktree, $rev)` with git (none in a shallow clone); installed in
+    `FNUPD_State()['version']` (`A`, `B`) or `FNUPD_InstalledVersion()` (`D`, `version …` in
+    installed_commit.php), none in `C`; available from `FNUPD_Fetch()['version']` in `A`, else
+    `FNUPD_RemoteVersion()`: installed count + `ahead_by` of the compare API, date of its newest commit
+    ("" when the API did not list them all). The page shows "number (hash)" or the hash alone.
 
 *   `FNUPD_Git($args, $cwd, $timeout)` runs git through `proc_open` with every argument passed
     through `escapeshellarg()` (the array form of `proc_open` needs PHP 7.4), and the settings
