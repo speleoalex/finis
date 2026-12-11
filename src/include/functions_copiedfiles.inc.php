@@ -173,12 +173,17 @@ function FN_CopiedFilesFind()
     $cache = &FN_CopiedFilesCache();
     if (is_array($cache))
     {
-        $relPaths = array_merge($relPaths, array_keys($cache));
+        // Only keys inside the folders of the copies: a key written by an
+        // older version may name a file of the site (languages/*/lang.csv).
+        $folders = "#^(" . implode("|", array_map(function ($folder) { return preg_quote($folder, "#"); }, FN_CopiedFilesFolders())) . ")/#";
+        $relPaths = array_merge($relPaths, preg_grep($folders, array_keys($cache)));
     }
     $found = array();
     foreach ($relPaths as $relPath)
     {
-        if (preg_match('/\.php[0-9]?$|~$/i', $relPath) || strpos("/$relPath/", "/../") !== false)
+        // Keys of a register written before the keys were normalized ("./x",
+        // "x//y") are skipped: the same file is also listed under its real key.
+        if (preg_match('/\.php[0-9]?$|~$/i', $relPath) || preg_match('#(^|/)\.{1,2}/|//#', $relPath))
         {
             continue;
         }

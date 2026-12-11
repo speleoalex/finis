@@ -270,6 +270,37 @@ FINIS file the copy was made from, seen: "mtime:mtime" last examined}`).
 `src_finis` or its parent, puts `RedirectMatch 404 /\.git` (block `# BEGIN deny-git (Finis)`,
 markers that do not match the `# BEGIN Finis` regex of `FN_BuildHtaccess()`) at the top of the
 site `.htaccess`.
+
+## Updates with git
+
+`src/controlcenter/sections/utilities/update/git.php` (`FNUPD_*`, loaded only by the page
+`utilities/update`). `FNUPD_Target()` picks the repository: `$_FN['update_path']`, else the one
+holding `src_finis`, else, when that is a submodule, the superproject (its commits pin FINIS).
+`FNUPD_State()` returns the case:
+
+*   `A`: git runs and the PHP user owns and can write the checkout, and `enable_updates` is not 0:
+    `FNUPD_Fetch()` (incoming commits, fast forward check, submodule pointers that change) and
+    `FNUPD_Update()` (`fetch <remote> <branch>`, `merge --ff-only FETCH_HEAD`,
+    `submodule update --init --recursive`). No stash, reset or merge commit, ever.
+*   `B`: git runs, checkout of another user, `enable_updates` off or invalid settings: `ls-remote`
+    only, plus `FNUPD_Commands()` to run as the owner.
+*   `C`: a `.git` but no `proc_open` or no git binary: HEAD and config read in PHP
+    (`FNUPD_ReadHead()`, `FNUPD_ReadRef()` with packed-refs), remote head through
+    `<url>/info/refs?service=git-upload-pack` (https only, `FNUPD_ParseRefs()`).
+*   `D`: no `.git`: only the copied files.
+
+*   `FNUPD_Git($args, $cwd, $timeout)` runs git through `proc_open` with every argument passed
+    through `escapeshellarg()` (the array form of `proc_open` needs PHP 7.4), and the settings
+    validated so no argument starts with `-`: `GIT_TERMINAL_PROMPT=0`, `GIT_SSH_COMMAND` with `BatchMode=yes`, `LC_ALL=C`,
+    no `LD_LIBRARY_PATH` (the one of a bundled Apache such as XAMPP breaks `git-remote-https`).
+    For a checkout of another user `FNUPD_TrustRepository()` writes `{datadir}/_update/gitconfig`
+    with `[safe] directory` and passes it as `GIT_CONFIG_GLOBAL`.
+*   `update_remote` (remote name, `https://`, `ssh://` or `user@host:`) and `update_branch` are
+    validated by `FNUPD_Settings()` and read only from `config.vars.local.php`: never make them
+    editable from the web. Credentials of private repositories stay on the server.
+*   The page posts with an HMAC token, takes `{datadir}/_update/lock`, logs the update with
+    `FN_LogEvent()`, clears the cache and opcache, refreshes the outdated copied files and shows
+    `FNUPD_RollbackCommands()` (`git reset --keep <old>`), which it never runs itself.
 *   The installer (`FN_Install()`) copies the `sections/` and `misc/fndatabase/` of the
     extensions into the site once, at the first install.
 

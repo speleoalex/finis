@@ -428,11 +428,32 @@ Con il driver `mysql`, per ottimizzazione e riparazione usa gli strumenti del se
 ### Aggiornamenti
 Per mantenere il sistema sicuro e aggiornato:
 
-1. Verifica la disponibilità di aggiornamenti
+1. Apri **Utilità → Aggiornamenti** e verifica la disponibilità di aggiornamenti
 2. Effettua un backup completo prima di aggiornare
 3. Se vuoi, attiva **Sito in manutenzione** in **Impostazioni generali → Configurazione generale**
-4. Sostituisci i sorgenti di FINIS con la nuova versione, poi segui la [guida alla migrazione](it_guida_migrazione.md) per le modifiche che richiedono un intervento
-5. Apri **Utilità → Aggiornamenti** per controllare i file di FINIS copiati nel sito
+4. Aggiorna FINIS (dalla pagina, con git sul server o caricando i nuovi file), poi segui la [guida alla migrazione](it_guida_migrazione.md) per le modifiche che richiedono un intervento
+5. Controlla i file di FINIS copiati nel sito, in fondo alla stessa pagina
+
+#### Aggiornare con git
+Quando FINIS è un checkout git, la pagina mostra la versione installata, il branch seguito e i file modificati sul server. Cosa può fare dipende dal server:
+
+- **git funziona e PHP può scrivere nel checkout** (i file appartengono all'utente con cui gira PHP): **Verifica aggiornamenti** elenca i commit da installare, **Aggiorna ora** li installa. L'aggiornamento è solo un fast forward: se la versione installata ha commit che non sono sul remote, o una modifica locale tocca un file in arrivo, non cambia niente e viene mostrato il messaggio di git. Dopo l'aggiornamento la pagina mostra i comandi per tornare alla versione precedente.
+- **git funziona ma il checkout appartiene a un altro utente** (oppure `$_FN['enable_updates'] = 0;`): la pagina controlla se c'è una nuova versione e mostra i comandi da eseguire sul server, con l'utente proprietario dei file.
+- **PHP non può eseguire git** (`proc_open` disattivato o git assente sul server): la pagina legge la versione dalla cartella `.git`, controlla il remote quando è un indirizzo `https://` e mostra i comandi.
+- **nessun `.git`** (FINIS caricato via FTP): FINIS si aggiorna caricando i suoi file; la pagina controlla solo i file copiati.
+
+Quando FINIS è un submodule git (come in openkis), la pagina aggiorna il repository che lo contiene: i suoi commit fissano la versione di FINIS che va con il sito, e `git submodule update` porta FINIS a quella versione. Un sito con modifiche sue può seguire un suo branch o fork.
+
+Queste chiavi vanno in `config.vars.local.php`, mai nel pannello di controllo, perché un remote scelto dal web installerebbe codice scelto dal web:
+
+```php
+$_FN['enable_updates'] = 1;        // 0: la pagina non cambia mai i file, mostra i comandi
+$_FN['update_path'] = "";          // il repository da aggiornare, quando non è quello di FINIS
+$_FN['update_remote'] = "";        // nome di un remote, o indirizzo https:// o ssh; predefinito: il remote del branch
+$_FN['update_branch'] = "";        // predefinito: il branch seguito dal checkout
+```
+
+La pagina non chiede mai password: per un repository privato configura l'accesso sul server (una chiave SSH di deploy o un credential helper di git dell'utente proprietario dei file). La pagina esegue sempre `git` senza richieste interattive, quindi una credenziale mancante dà un errore e non un'attesa.
 
 #### File copiati nel sito
 FINIS copia alcuni suoi file nella cartella del sito (CSS, JavaScript, immagini, modelli delle pagine dei moduli e dei temi) e da quel momento il sito usa la copia. Il registro `misc/finis_copied_files.php` tiene, per ogni copia, il file di FINIS da cui è nata:

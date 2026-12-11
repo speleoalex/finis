@@ -1,12 +1,17 @@
 <?php
 
 /**
- * Updates: the files of FINIS copied into the site (css, javascripts, images,
- * templates) compared with FINIS, through the register of
- * src/include/functions_copiedfiles.inc.php. Outdated copies are refreshed;
- * for the others the administrator keeps the copy of the site or replaces it
- * with the FINIS file (the replaced copy is saved in
- * {datadir}/_backup/copied_files/).
+ * Updates of FINIS.
+ *
+ * - Git (git.php): installed version, version available on the remote, update
+ *   by fast forward when PHP can write the checkout, otherwise the commands to
+ *   run on the server.
+ * - Files of FINIS copied into the site (css, javascripts, images, templates),
+ *   compared with FINIS through the register of
+ *   src/include/functions_copiedfiles.inc.php: outdated copies are refreshed;
+ *   for the others the administrator keeps the copy of the site or replaces
+ *   it with the FINIS file (the replaced copy is saved in
+ *   {datadir}/_backup/copied_files/).
  *
  * @package Finis_controlcenter
  * @license http://opensource.org/licenses/gpl-license.php GNU General Public License
@@ -18,6 +23,7 @@ if (!FN_IsAdmin())
     echo FNCC_UI_Alert(FN_Translate("operation is not permitted"), "danger");
     return;
 }
+require_once __DIR__ . "/git.php";
 $opt = FN_GetParam("opt", $_GET, "html");
 $formaction = "?fnapp=controlcenter&amp;opt=" . urlencode($opt);
 $token = hash_hmac("sha256", "copied_files|" . $_FN['user'], FN_GetSiteSecret());
@@ -26,6 +32,12 @@ $statusText = array(
     "customized" => FN_Translate("edited in the site"),
     "conflict" => FN_Translate("edited in the site and changed in FINIS"),
     "unknown" => FN_Translate("different from FINIS: copied by an older version or edited, it is not known which"),
+);
+$caseText = array(
+    "A" => FN_Translate("FINIS can be updated from this page"),
+    "B" => FN_Translate("this page cannot update FINIS: run the commands below on the server"),
+    "C" => FN_Translate("PHP cannot run git: run the commands below on the server"),
+    "D" => FN_Translate("FINIS is not a git checkout: it is updated by uploading its files"),
 );
 
 /**
@@ -43,75 +55,231 @@ $readStatus = function ($files)
 };
 
 /**
- * A form with one button posting an action on one file or on all of them.
+ * Refresh every outdated copy.
+ *
+ * @return array done, failed
  */
-$actionButton = function ($action, $label, $relPath, $variant = "") use ($formaction, $token)
+$updateOutdated = function ($files, $status)
+{
+    $result = array("done" => 0, "failed" => 0);
+    foreach ($status as $path => $state)
+    {
+        if ($state === "outdated")
+        {
+            FN_CopiedFileReplace($files[$path]['source'], $files[$path]['copy'], $path, false) ? $result['done']++ : $result['failed']++;
+        }
+    }
+    return $result;
+};
+
+/**
+ * A form with one button posting an action.
+ */
+$actionButton = function ($name, $action, $label, $relPath = "", $variant = "") use ($formaction, $token)
 {
     return "<form method=\"post\" action=\"$formaction\" style=\"display:inline\">"
         . "<input type=\"hidden\" name=\"copied_token\" value=\"" . FNCC_UI_Escape($token) . "\" />"
         . "<input type=\"hidden\" name=\"copied_file\" value=\"" . FNCC_UI_Escape($relPath) . "\" />"
-        . FNCC_UI_Button($label, array("type" => "submit", "name" => "copied_action", "value" => $action, "variant" => $variant))
+        . FNCC_UI_Button($label, array("type" => "submit", "name" => $name, "value" => $action, "variant" => $variant))
         . "</form> ";
 };
 
+$pre = function ($text)
+{
+    return "<pre style=\"white-space:pre-wrap;overflow-wrap:anywhere\"><code>" . FNCC_UI_Escape($text) . "</code></pre>";
+};
+
+$html = "";
+$validToken = hash_equals($token, (string)FN_GetParam("copied_token", $_POST));
+$gitAction = FN_GetParam("git_action", $_POST, "html");
+$action = FN_GetParam("copied_action", $_POST, "html");
+if (($gitAction != "" || $action != "") && !$validToken)
+{
+    $html .= FNCC_UI_Alert(FN_Translate("invalid request, reload the page and try again"), "danger");
+    $gitAction = "";
+    $action = "";
+}
+
+//--------------------------- git ---------------------------------------------->
+$git = FNUPD_State();
+$checkHtml = "";
+if ($gitAction != "" && in_array($git['case'], array("A", "B", "C")) && $git['settings']['error'] === "")
+{
+    $lockFile = "{$_FN['datadir']}/_update/lock";
+    if (!is_dir(dirname($lockFile)))
+    {
+        @mkdir(dirname($lockFile), 0700, true);
+    }
+    $lock = @fopen($lockFile, "c");
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB))
+    {
+        $html .= FNCC_UI_Alert(FN_Translate("another update is running, try again later"), "warning");
+    }
+    elseif ($gitAction == "check" && $git['case'] === "A")
+    {
+        $fetch = FNUPD_Fetch($git);
+        if ($fetch['error'] !== "")
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("the remote cannot be reached"), "danger") . $pre($fetch['error']);
+        }
+        elseif (count($fetch['incoming']) == 0)
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date"), "success");
+        }
+        elseif (!$fetch['fastforward'])
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("the update cannot be a fast forward: the installed version has commits that are not on the remote"), "danger") . $pre(implode("\n", $fetch['incoming']));
+        }
+        else
+        {
+            $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("commits to install")) . ": " . count($fetch['incoming']) . "</p>" . $pre(implode("\n", $fetch['incoming']));
+            if (count($fetch['submodules']) > 0)
+            {
+                $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("submodules that change version")) . "</p>" . $pre(implode("\n", $fetch['submodules']));
+            }
+            $checkHtml .= $actionButton("git_action", "update", FN_Translate("update now"), "", "primary");
+        }
+    }
+    elseif ($gitAction == "check")
+    {
+        $remote = FNUPD_RemoteHead($git);
+        if ($remote['error'] !== "")
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("the remote cannot be reached"), "danger") . $pre($remote['error']);
+        }
+        elseif ($remote['commit'] === $git['settings']['commit'])
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("FINIS is up to date"), "success");
+        }
+        elseif ($git['case'] === "B" && FNUPD_Git(array("merge-base", "--is-ancestor", $remote['commit'], "HEAD"), $git['repository']['worktree'], 30)['code'] === 0)
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("the installed version is ahead of the remote"), "info");
+        }
+        else
+        {
+            $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . substr($remote['commit'], 0, 7), "warning");
+        }
+    }
+    elseif ($gitAction == "update" && $git['case'] === "A")
+    {
+        $update = FNUPD_Update($git);
+        if ($update['error'] !== "")
+        {
+            $html .= FNCC_UI_Alert(FN_Translate("the update failed, nothing was changed"), "danger") . $pre($update['error']);
+        }
+        else
+        {
+            FN_LogEvent("FINIS updated from {$update['old']} to {$update['new']} in {$git['repository']['worktree']} by {$_FN['user']}", "update");
+            if (function_exists("FN_ClearCache"))
+            {
+                FN_ClearCache();
+            }
+            if (function_exists("opcache_reset"))
+            {
+                @opcache_reset();
+            }
+            $html .= FNCC_UI_Alert(FN_Translate("FINIS has been updated") . ": " . substr($update['old'], 0, 7) . " &rarr; " . substr($update['new'], 0, 7), "success", true);
+            if ($update['submodules_error'] !== "")
+            {
+                $html .= FNCC_UI_Alert(FN_Translate("the submodules could not be updated: run the commands below on the server"), "danger") . $pre($update['submodules_error']) . $pre(FNUPD_Commands($git));
+            }
+            $html .= "<p>" . FNCC_UI_Escape(FN_Translate("to go back to the previous version")) . "</p>" . $pre(FNUPD_RollbackCommands($git, $update['old']));
+            $git = FNUPD_State();
+        }
+    }
+    if ($lock)
+    {
+        flock($lock, LOCK_UN);
+        fclose($lock);
+    }
+}
+
+$rows = array();
+$rows[] = array(FNCC_UI_Escape(FN_Translate("status")), FNCC_UI_Escape($caseText[$git['case']]));
+if ($git['reason'] !== "" && $git['case'] !== "D")
+{
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("reason")), FNCC_UI_Escape(FN_Translate($git['reason'])));
+}
+if ($git['repository'] !== null)
+{
+    $settings = $git['settings'];
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("repository")), "<code>" . FNCC_UI_Escape($git['repository']['worktree']) . "</code>" . ($git['owner'] !== "" ? " (" . FNCC_UI_Escape(FN_Translate("owner", "aa")) . ": " . FNCC_UI_Escape($git['owner']) . ")" : ""));
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("installed version")), "<code>" . FNCC_UI_Escape(substr($settings['commit'], 0, 7)) . "</code> " . FNCC_UI_Escape(trim($git['date'] . " " . $git['subject'])));
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("followed branch")), "<code>" . FNCC_UI_Escape($settings['remote'] . " " . $settings['remote_branch']) . "</code>" . ($settings['url'] !== "" && $settings['url'] !== $settings['remote'] ? " " . FNCC_UI_Escape($settings['url']) : ""));
+}
+$gitHtml = "<div class=\"fncc-tablewrap\"><table class=\"fncc-table\"><tbody>";
+foreach ($rows as $row)
+{
+    $gitHtml .= "<tr><th scope=\"row\">{$row[0]}</th><td>{$row[1]}</td></tr>";
+}
+$gitHtml .= "</tbody></table></div>";
+if (count($git['changes']) > 0)
+{
+    $gitHtml .= FNCC_UI_Alert(FN_Translate("files changed on the server and not committed: git refuses the update if the incoming commits touch them"), "warning") . $pre(implode("\n", $git['changes']));
+}
+$gitHtml .= $checkHtml;
+if ($git['case'] !== "D" && $git['settings']['error'] === "")
+{
+    $gitHtml .= $actionButton("git_action", "check", FN_Translate("check for updates"));
+}
+if ($git['case'] === "B" || $git['case'] === "C")
+{
+    $gitHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("commands to run on the server")) . ($git['owner'] !== "" ? " (" . FNCC_UI_Escape(FN_Translate("as user", "aa")) . " <code>" . FNCC_UI_Escape($git['owner']) . "</code>)" : "") . "</p>" . $pre(FNUPD_Commands($git));
+}
+$html .= FNCC_UI_Card("FINIS", $gitHtml);
+
+//--------------------------- copied files ------------------------------------->
+if (realpath($_FN['src_finis']) === realpath($_FN['src_application']))
+{
+    echo $html . FNCC_UI_Alert(FN_Translate("the site runs inside the FINIS folder: no file is copied"));
+    return;
+}
 FN_CopiedFilesRegister();
 $files = FN_CopiedFilesFind();
 $status = $readStatus($files);
-$html = "";
-
-//--------------------------- actions (POST only) ---------------------------->
-$action = FN_GetParam("copied_action", $_POST, "html");
+if ($gitAction == "update")
+{
+    // The files of FINIS have just changed: the untouched copies follow.
+    $result = $updateOutdated($files, $status);
+    if ($result['done'] > 0)
+    {
+        $html .= FNCC_UI_Alert(FN_Translate("update the outdated files") . ": " . $result['done'], "success");
+    }
+    $status = $readStatus($files);
+}
 if ($action != "")
 {
     $relPath = (string)FN_GetParam("copied_file", $_POST);
-    $done = 0;
-    $failed = 0;
-    if (!hash_equals($token, (string)FN_GetParam("copied_token", $_POST)))
-    {
-        $html .= FNCC_UI_Alert(FN_Translate("invalid request, reload the page and try again"), "danger");
-    }
+    $result = array("done" => 0, "failed" => 0);
     // Only paths found by the scan are accepted: the posted value never
     // builds a path by itself.
-    elseif ($action == "update_outdated")
+    if ($action == "update_outdated")
     {
-        foreach ($status as $path => $state)
-        {
-            if ($state === "outdated")
-            {
-                FN_CopiedFileReplace($files[$path]['source'], $files[$path]['copy'], $path, false) ? $done++ : $failed++;
-            }
-        }
+        $result = $updateOutdated($files, $status);
     }
     elseif (isset($files[$relPath], $status[$relPath]) && $status[$relPath] !== "current")
     {
         if ($action == "replace")
         {
-            FN_CopiedFileReplace($files[$relPath]['source'], $files[$relPath]['copy'], $relPath, true) ? $done++ : $failed++;
+            FN_CopiedFileReplace($files[$relPath]['source'], $files[$relPath]['copy'], $relPath, true) ? $result['done']++ : $result['failed']++;
         }
         elseif ($action == "keep")
         {
             // The copy stays as it is and counts as edited: the next change of
             // the FINIS file shows it again, as a conflict.
-            FN_CopiedFilesSet(array($relPath => array("source" => sha1_file($files[$relPath]['source'])))) ? $done++ : $failed++;
+            FN_CopiedFilesSet(array($relPath => array("source" => sha1_file($files[$relPath]['source'])))) ? $result['done']++ : $result['failed']++;
         }
     }
-    if ($done > 0)
+    if ($result['done'] > 0)
     {
-        FN_LogEvent("copied files: $action " . ($action == "update_outdated" ? "($done files)" : $relPath) . " by {$_FN['user']}", "update");
-        $html .= FNCC_UI_Alert(FN_Translate("done") . ": $done", "success");
+        FN_LogEvent("copied files: $action " . ($action == "update_outdated" ? "({$result['done']} files)" : $relPath) . " by {$_FN['user']}", "update");
+        $html .= FNCC_UI_Alert(FN_Translate("done") . ": {$result['done']}", "success");
     }
-    if ($failed > 0)
+    if ($result['failed'] > 0)
     {
-        $html .= FNCC_UI_Alert(FN_Translate("files that could not be written") . ": $failed", "danger");
+        $html .= FNCC_UI_Alert(FN_Translate("files that could not be written") . ": {$result['failed']}", "danger");
     }
     $status = $readStatus($files);
-}
-
-//--------------------------- page ---------------------------------------------->
-if (realpath($_FN['src_finis']) === realpath($_FN['src_application']))
-{
-    echo $html . FNCC_UI_Alert(FN_Translate("the site runs inside the FINIS folder: no file is copied"));
-    return;
 }
 if (!is_writable($_FN['datadir']))
 {
@@ -134,13 +302,13 @@ foreach ($status as $relPath => $state)
     {
         continue;
     }
-    $buttons = $actionButton("replace", FN_Translate("replace with the FINIS file"), $relPath, $state === "outdated" ? "primary" : "");
+    $buttons = $actionButton("copied_action", "replace", FN_Translate("replace with the FINIS file"), $relPath, $state === "outdated" ? "primary" : "");
     if ($state !== "customized")
     {
-        $buttons .= $actionButton("keep", FN_Translate("keep the copy of the site"), $relPath);
+        $buttons .= $actionButton("copied_action", "keep", FN_Translate("keep the copy of the site"), $relPath);
     }
     $rows[] = array("<code>" . FNCC_UI_Escape($relPath) . "</code>", FNCC_UI_Escape($statusText[$state]), $buttons);
 }
-$toolbar = empty($counts['outdated']) ? "" : $actionButton("update_outdated", FN_Translate("update the outdated files") . " (" . $counts['outdated'] . ")", "", "primary");
+$toolbar = empty($counts['outdated']) ? "" : $actionButton("copied_action", "update_outdated", FN_Translate("update the outdated files") . " (" . $counts['outdated'] . ")", "", "primary");
 $html .= FNCC_UI_Card(FN_Translate("files different from FINIS"), FNCC_UI_Table(array(FN_Translate("file"), FN_Translate("status"), ""), $rows, FN_Translate("every copy is equal to its FINIS file")), $toolbar);
 echo $html;
