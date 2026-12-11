@@ -103,7 +103,7 @@ if (($gitAction != "" || $action != "") && !$validToken)
 //--------------------------- git ---------------------------------------------->
 $git = FNUPD_State();
 $checkHtml = "";
-if ($gitAction != "" && in_array($git['case'], array("A", "B", "C")) && $git['settings']['error'] === "")
+if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] === "")
 {
     $lockFile = "{$_FN['datadir']}/_update/lock";
     if (!is_dir(dirname($lockFile)))
@@ -157,7 +157,36 @@ if ($gitAction != "" && in_array($git['case'], array("A", "B", "C")) && $git['se
         }
         else
         {
-            $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . substr($remote['commit'], 0, 7), "warning");
+            // without a fetch the commits come from the host (github.com only)
+            $commits = FNUPD_RemoteCommits($git['settings'], $remote['commit']);
+            if ($commits !== null && $commits['status'] === "behind")
+            {
+                $checkHtml .= FNCC_UI_Alert(FN_Translate("the installed version is ahead of the remote"), "info");
+            }
+            elseif ($commits !== null && $commits['status'] === "diverged")
+            {
+                $checkHtml .= FNCC_UI_Alert(FN_Translate("the update cannot be a fast forward: the installed version has commits that are not on the remote"), "danger");
+            }
+            else
+            {
+                $checkHtml .= FNCC_UI_Alert(FN_Translate("a new version is available") . ": " . substr($remote['commit'], 0, 7), "warning");
+            }
+            if ($commits !== null && $commits['error'] !== "")
+            {
+                $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate($commits['error'])) . "</p>";
+            }
+            elseif ($commits !== null && $commits['status'] === "ahead")
+            {
+                $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("commits to install")) . ": " . count($commits['incoming']) . "</p>" . $pre(implode("\n", $commits['incoming']));
+                if (count($commits['submodules']) > 0)
+                {
+                    $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("submodules that change version")) . "</p>" . $pre(implode("\n", $commits['submodules']));
+                }
+            }
+            if ($commits !== null)
+            {
+                $checkHtml .= "<p><a href=\"" . FNCC_UI_Escape($commits['link']) . "\" target=\"_blank\" rel=\"noopener\">" . FNCC_UI_Escape(FN_Translate("see the changes")) . "</a></p>";
+            }
         }
     }
     elseif ($gitAction == "update" && $git['case'] === "A")
@@ -200,10 +229,17 @@ if ($git['reason'] !== "" && $git['case'] !== "D")
 {
     $rows[] = array(FNCC_UI_Escape(FN_Translate("reason")), FNCC_UI_Escape(FN_Translate($git['reason'])));
 }
-if ($git['repository'] !== null)
+if ($git['case'] === "D" && $git['settings'] !== null && $git['settings']['error'] !== "")
+{
+    $rows[] = array(FNCC_UI_Escape(FN_Translate("reason")), FNCC_UI_Escape(FN_Translate($git['settings']['error'])));
+}
+if ($git['settings'] !== null)
 {
     $settings = $git['settings'];
-    $rows[] = array(FNCC_UI_Escape(FN_Translate("repository")), "<code>" . FNCC_UI_Escape($git['repository']['worktree']) . "</code>" . ($git['owner'] !== "" ? " (" . FNCC_UI_Escape(FN_Translate("owner", "aa")) . ": " . FNCC_UI_Escape($git['owner']) . ")" : ""));
+    if ($git['repository'] !== null)
+    {
+        $rows[] = array(FNCC_UI_Escape(FN_Translate("repository")), "<code>" . FNCC_UI_Escape($git['repository']['worktree']) . "</code>" . ($git['owner'] !== "" ? " (" . FNCC_UI_Escape(FN_Translate("owner", "aa")) . ": " . FNCC_UI_Escape($git['owner']) . ")" : ""));
+    }
     $rows[] = array(FNCC_UI_Escape(FN_Translate("installed version")), "<code>" . FNCC_UI_Escape(substr($settings['commit'], 0, 7)) . "</code> " . FNCC_UI_Escape(trim($git['date'] . " " . $git['subject'])));
     $rows[] = array(FNCC_UI_Escape(FN_Translate("followed branch")), "<code>" . FNCC_UI_Escape($settings['remote'] . " " . $settings['remote_branch']) . "</code>" . ($settings['url'] !== "" && $settings['url'] !== $settings['remote'] ? " " . FNCC_UI_Escape($settings['url']) : ""));
 }
@@ -218,9 +254,13 @@ if (count($git['changes']) > 0)
     $gitHtml .= FNCC_UI_Alert(FN_Translate("files changed on the server and not committed: git refuses the update if the incoming commits touch them"), "warning") . $pre(implode("\n", $git['changes']));
 }
 $gitHtml .= $checkHtml;
-if ($git['case'] !== "D" && $git['settings']['error'] === "")
+if ($git['settings'] !== null && $git['settings']['error'] === "")
 {
     $gitHtml .= $actionButton("git_action", "check", FN_Translate("check for updates"));
+}
+if ($git['settings'] !== null && $git['case'] === "D")
+{
+    $gitHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("after uploading the files of a new version, the deploy writes its commit in")) . " <code>" . FNCC_UI_Escape(preg_replace('#^\./#', "", FNUPD_InstalledFile())) . "</code></p>";
 }
 if ($git['case'] === "B" || $git['case'] === "C")
 {

@@ -287,7 +287,13 @@ holding `src_finis`, else, when that is a submodule, the superproject (its commi
 *   `C`: a `.git` but no `proc_open` or no git binary: HEAD and config read in PHP
     (`FNUPD_ReadHead()`, `FNUPD_ReadRef()` with packed-refs), remote head through
     `<url>/info/refs?service=git-upload-pack` (https only, `FNUPD_ParseRefs()`).
-*   `D`: no `.git`: only the copied files.
+*   `D`: no `.git`. With `update_remote` (https only) and `update_branch` set,
+    `FNUPD_Settings(null)` takes the installed commit from `FNUPD_InstalledCommit()`
+    (`{datadir}/_update/installed_commit.php`, written by the deploy, first 40/64 hex hash) and
+    the check reads the remote head like `C`. Otherwise only the copied files.
+*   For `B`, `C`, `D` the commits come from `FNUPD_RemoteCommits()`: GitHub compare API
+    (`https://github.com/<owner>/<repo>` only, null for other hosts), status ahead/behind/diverged,
+    commits newest first, submodule pointers from the `Subproject commit` patches.
 
 *   `FNUPD_Git($args, $cwd, $timeout)` runs git through `proc_open` with every argument passed
     through `escapeshellarg()` (the array form of `proc_open` needs PHP 7.4), and the settings

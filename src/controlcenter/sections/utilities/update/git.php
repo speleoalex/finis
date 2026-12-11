@@ -15,7 +15,9 @@
  *   B git runs, the checkout belongs to another user: state and commands
  *   C a .git but no git for PHP (proc_open disabled, no binary): .git read
  *     in PHP, available version through the smart HTTP protocol, commands
- *   D no .git (files uploaded by FTP): only the copied files
+ *   D no .git (files uploaded by FTP): the deploy records the commit it
+ *     installed in {datadir}/_update/installed_commit.php; with an https
+ *     update_remote and update_branch the page compares it with the remote
  *
  * The update is only a fast forward: no stash, reset or merge. Local changes
  * that touch incoming files make git refuse, and its message is shown.
@@ -239,6 +241,30 @@ function FNUPD_Target()
 }
 
 /**
+ * File where a deploy without git (case D) records the commit it installed.
+ * A PHP file, so the web server does not show its content.
+ *
+ * @global array $_FN
+ * @return string
+ */
+function FNUPD_InstalledFile()
+{
+    global $_FN;
+    return "{$_FN['datadir']}/_update/installed_commit.php";
+}
+
+/**
+ * Commit recorded by the last deploy without git.
+ *
+ * @return string "" when not recorded
+ */
+function FNUPD_InstalledCommit()
+{
+    $contents = (string)@file_get_contents(FNUPD_InstalledFile());
+    return preg_match('/\b([0-9a-f]{40}|[0-9a-f]{64})\b/', $contents, $match) ? $match[1] : "";
+}
+
+/**
  * Commit of a ref, read from the files of the repository.
  *
  * @param array $repository
@@ -311,15 +337,17 @@ function FNUPD_IsUrl($remote)
  * Remote and branch followed by the update.
  *
  * @global array $_FN
- * @param array $repository
+ * @param array|null $repository null without a .git: installed commit from
+ *                   FNUPD_InstalledCommit(), remote and branch only from the
+ *                   configuration
  * @return array branch (checked out), commit, remote (name or url), remote_branch,
  *               url ("" when unknown), error ("" when the settings are valid)
  */
 function FNUPD_Settings($repository)
 {
     global $_FN;
-    $head = FNUPD_ReadHead($repository);
-    $config = FNUPD_ReadConfig($repository);
+    $head = ($repository !== null) ? FNUPD_ReadHead($repository) : array("branch" => "", "commit" => FNUPD_InstalledCommit());
+    $config = ($repository !== null) ? FNUPD_ReadConfig($repository) : array();
     $tracking = isset($config["branch \"{$head['branch']}\""]) ? $config["branch \"{$head['branch']}\""] : array();
     $remote = !empty($_FN['update_remote']) ? trim($_FN['update_remote']) : (isset($tracking['remote']) ? trim($tracking['remote'], "\" ") : "origin");
     if (!empty($_FN['update_branch']))
@@ -337,7 +365,15 @@ function FNUPD_Settings($repository)
     $isUrl = FNUPD_IsUrl($remote);
     $url = $isUrl ? $remote : (isset($config["remote \"$remote\""]['url']) ? trim($config["remote \"$remote\""]['url'], "\" ") : "");
     $error = "";
-    if ($isUrl && !preg_match('#^(https://[^\s]+|ssh://[^\s]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+)$#', $remote))
+    if ($repository === null && strpos($remote, "https://") !== 0)
+    {
+        $error = "without a .git update_remote must be an https url";
+    }
+    elseif ($repository === null && $head['commit'] === "")
+    {
+        $error = "the deploy has not recorded the installed version";
+    }
+    elseif ($isUrl && !preg_match('#^(https://[^\s]+|ssh://[^\s]+|[A-Za-z0-9._-]+@[A-Za-z0-9.-]+:[^\s]+)$#', $remote))
     {
         $error = "update_remote: only https:// and ssh urls";
     }
@@ -460,6 +496,10 @@ function FNUPD_State()
     if ($repository === null)
     {
         $state['reason'] = "no .git";
+        if (!empty($_FN['update_remote']) || FNUPD_InstalledCommit() !== "")
+        {
+            $state['settings'] = FNUPD_Settings(null);
+        }
         return $state;
     }
     $state['repository'] = $repository;
@@ -528,6 +568,78 @@ function FNUPD_ParseRefs($body, $branch)
 }
 
 /**
+ * GET of an https url, with curl or allow_url_fopen.
+ *
+ * @param string $url
+ * @param string $userAgent
+ * @return string|false false when it cannot be read or the status is not 200
+ */
+function FNUPD_HttpGet($url, $userAgent)
+{
+    if (function_exists("curl_init"))
+    {
+        $curl = curl_init($url);
+        curl_setopt_array($curl, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_USERAGENT => $userAgent, CURLOPT_FOLLOWLOCATION => true));
+        $body = curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        curl_close($curl);
+        return ($status == 200) ? $body : false;
+    }
+    if (ini_get("allow_url_fopen"))
+    {
+        return @file_get_contents($url, false, stream_context_create(array("http" => array("timeout" => 20, "user_agent" => $userAgent))));
+    }
+    return false;
+}
+
+/**
+ * Commits between the installed version and the remote one, without git:
+ * only for repositories on github.com (compare API, no key: 60 requests an
+ * hour for each address of the server).
+ *
+ * @param array $settings FNUPD_Settings()
+ * @param string $remoteCommit
+ * @return array|null null when the host is not supported; else status
+ *               (ahead: commits to install, behind, diverged, identical),
+ *               incoming (commits "hash date author: subject", newest first,
+ *               at most 100), submodules ("path old -> new"), link (web page
+ *               of the changes), error
+ */
+function FNUPD_RemoteCommits($settings, $remoteCommit)
+{
+    if (!preg_match('#^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(\.git)?/?$#', $settings['url'], $match))
+    {
+        return null;
+    }
+    $range = rawurlencode($settings['commit']) . "..." . rawurlencode($remoteCommit);
+    $result = array("status" => "", "incoming" => array(), "submodules" => array(), "error" => "",
+        "link" => "https://github.com/{$match[1]}/{$match[2]}/compare/$range");
+    $body = FNUPD_HttpGet("https://api.github.com/repos/{$match[1]}/{$match[2]}/compare/$range", "FINIS");
+    $data = ($body === false) ? null : json_decode($body, true);
+    if (!is_array($data) || !isset($data['status']))
+    {
+        $result['error'] = "the list of the commits could not be read";
+        return $result;
+    }
+    $result['status'] = $data['status'];
+    foreach (array_reverse(isset($data['commits']) ? $data['commits'] : array()) as $commit)
+    {
+        $subject = strtok((string)$commit['commit']['message'], "\n");
+        $result['incoming'][] = substr($commit['sha'], 0, 7) . " " . str_replace(array("T", "Z"), array(" ", " UTC"), $commit['commit']['committer']['date']) . " {$commit['commit']['author']['name']}: $subject";
+    }
+    $result['incoming'] = array_slice($result['incoming'], 0, 100);
+    foreach (isset($data['files']) ? $data['files'] : array() as $file)
+    {
+        // a submodule moved to another commit: "-Subproject commit <old>" "+Subproject commit <new>"
+        if (isset($file['patch']) && preg_match('/^-Subproject commit ([0-9a-f]+)$.*^\+Subproject commit ([0-9a-f]+)$/ms', $file['patch'], $sub))
+        {
+            $result['submodules'][] = $file['filename'] . " " . substr($sub[1], 0, 7) . " -> " . substr($sub[2], 0, 7);
+        }
+    }
+    return $result;
+}
+
+/**
  * Commit of the followed branch on the remote.
  *
  * With git: ls-remote, which writes nothing, so it works in case B too.
@@ -552,19 +664,7 @@ function FNUPD_RemoteHead($state)
     {
         return array("commit" => "", "error" => "without git only an https remote can be checked");
     }
-    $url = preg_replace('#/+$#', "", $settings['url']) . "/info/refs?service=git-upload-pack";
-    $body = false;
-    if (function_exists("curl_init"))
-    {
-        $curl = curl_init($url);
-        curl_setopt_array($curl, array(CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_USERAGENT => "git/2.0 (FINIS)", CURLOPT_FOLLOWLOCATION => true));
-        $body = curl_exec($curl);
-        curl_close($curl);
-    }
-    elseif (ini_get("allow_url_fopen"))
-    {
-        $body = @file_get_contents($url, false, stream_context_create(array("http" => array("timeout" => 20, "user_agent" => "git/2.0 (FINIS)"))));
-    }
+    $body = FNUPD_HttpGet(preg_replace('#/+$#', "", $settings['url']) . "/info/refs?service=git-upload-pack", "git/2.0 (FINIS)");
     if ($body === false)
     {
         return array("commit" => "", "error" => "the remote cannot be reached");
