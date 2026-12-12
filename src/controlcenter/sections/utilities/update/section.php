@@ -233,6 +233,31 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
     }
 }
 
+// FINIS as a submodule: the check above compares the containing repository,
+// which may record an older FINIS than the one on its own remote
+$submodule = ($gitAction == "check" && $checkHtml !== "") ? FNUPD_SubmoduleState($git) : null;
+if ($submodule !== null && $submodule['error'] !== "")
+{
+    $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("the repository of FINIS cannot be reached") . ": " . FN_Translate($submodule['error'])) . "</p>";
+}
+elseif ($submodule !== null && $submodule['remote_commit'] !== $submodule['commit']
+    && !($submodule['commits'] !== null && in_array($submodule['commits']['status'], array("behind", "identical"), true)))
+{
+    $commits = $submodule['commits'];
+    $checkHtml .= FNCC_UI_Alert(FN_Translate("the repository of FINIS has a newer version than the one recorded by the repository that contains it: this page installs it only after that repository records it") . ": " . substr($submodule['commit'], 0, 7) . " → " . substr($submodule['remote_commit'], 0, 7), "warning");
+    if ($commits !== null && $commits['status'] === "ahead")
+    {
+        $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("commits of FINIS not yet recorded")) . ": " . $commits['ahead'] . "</p>" . $pre(implode("\n", $commits['incoming']));
+    }
+    $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("to record it, in a clone of the repository that contains FINIS")) . ":</p>"
+        . $pre(implode("\n", array(
+            "git submodule update --remote " . escapeshellarg($submodule['path']),
+            "git add " . escapeshellarg($submodule['path']),
+            "git commit -m " . escapeshellarg($submodule['path'] . ": " . substr($submodule['remote_commit'], 0, 7)),
+            "git push",
+        )));
+}
+
 $rows = array();
 $rows[] = array(FNCC_UI_Escape(FN_Translate("status")), FNCC_UI_Escape($caseText[$git['case']]));
 if ($git['reason'] !== "" && $git['case'] !== "D")

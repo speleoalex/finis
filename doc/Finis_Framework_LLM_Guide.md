@@ -276,6 +276,10 @@ site `.htaccess`.
 `src/controlcenter/sections/utilities/update/git.php` (`FNUPD_*`, loaded only by the page
 `utilities/update`). `FNUPD_Target()` picks the repository: `$_FN['update_path']`, else the one
 holding `src_finis`, else, when that is a submodule, the superproject (its commits pin FINIS).
+On a check, `FNUPD_SubmoduleState($state)` compares the commit of the FINIS submodule with the
+head of its own `origin` (branch from `refs/remotes/origin/HEAD` of the submodule, null without
+it; `FNUPD_RemoteHead()` with the same case, `FNUPD_RemoteCommits()` on github.com): when FINIS
+is behind, the page warns that the superproject must record it and shows the commands.
 `FNUPD_State()` returns the case:
 
 *   `A`: git runs and the PHP user owns and can write the checkout, and `enable_updates` is not 0:

@@ -136,3 +136,7 @@
 "choose the provider: it is added disabled with its addresses, then its page shows what to register with the provider","Choisissez le fournisseur : il est ajouté désactivé avec ses adresses, puis sa page indique ce qu'il faut enregistrer chez le fournisseur"
 "add a provider","Ajouter un fournisseur"
 "enabled without client ID or client secret, the login does not work","Activé sans client ID ou client secret, la connexion ne fonctionne pas"
+"the repository of FINIS cannot be reached","Le dépôt de FINIS est inaccessible"
+"the repository of FINIS has a newer version than the one recorded by the repository that contains it: this page installs it only after that repository records it","Le dépôt de FINIS a une version plus récente que celle enregistrée par le dépôt qui le contient : cette page ne l'installe qu'après son enregistrement dans ce dépôt"
+"commits of FINIS not yet recorded","Commits de FINIS pas encore enregistrés"
+"to record it, in a clone of the repository that contains FINIS","Pour l'enregistrer, dans un clone du dépôt qui contient FINIS"

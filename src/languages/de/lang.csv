@@ -310,3 +310,7 @@
 "choose the provider: it is added disabled with its addresses, then its page shows what to register with the provider","Anbieter wählen: er wird deaktiviert mit seinen Adressen angelegt, dann zeigt seine Seite, was beim Anbieter einzutragen ist"
 "add a provider","Anbieter hinzufügen"
 "enabled without client ID or client secret, the login does not work","Aktiviert ohne Client-ID oder Client-Secret, die Anmeldung funktioniert nicht"
+"the repository of FINIS cannot be reached","Das Repository von FINIS ist nicht erreichbar"
+"the repository of FINIS has a newer version than the one recorded by the repository that contains it: this page installs it only after that repository records it","Das Repository von FINIS hat eine neuere Version als die, die das enthaltende Repository verzeichnet: diese Seite installiert sie erst, wenn jenes Repository sie verzeichnet"
+"commits of FINIS not yet recorded","Noch nicht verzeichnete Commits von FINIS"
+"to record it, in a clone of the repository that contains FINIS","Zum Verzeichnen, in einem Klon des Repositorys, das FINIS enthält"

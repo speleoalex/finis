@@ -748,6 +748,59 @@ function FNUPD_RemoteHead($state)
 }
 
 /**
+ * FINIS as a submodule: its installed commit compared with the head of its
+ * own remote. The update installs the commit recorded by the repository that
+ * contains FINIS, so a newer FINIS arrives only after that repository records
+ * it (the page said "up to date" while FINIS had newer commits).
+ *
+ * @global array $_FN
+ * @param array $state FNUPD_State()
+ * @return array|null null when FINIS is not a submodule of the repository to
+ *               update or its followed branch is not known; else path (of the
+ *               submodule), commit (installed), remote_commit ("" on error),
+ *               error, commits (FNUPD_RemoteCommits(), null when the commits
+ *               are equal or the host is not github.com)
+ */
+function FNUPD_SubmoduleState($state)
+{
+    global $_FN;
+    $container = $state['repository'];
+    $finis = FNUPD_FindRepository($_FN['src_finis']);
+    if ($container === null || $finis === null || !$finis['submodule'] || $finis['worktree'] === $container['worktree'])
+    {
+        return null;
+    }
+    // the default branch of its remote, recorded by the clone of the submodule
+    $originHead = trim((string)@file_get_contents("{$finis['commondir']}/refs/remotes/origin/HEAD"));
+    if (!preg_match('#^ref: refs/remotes/origin/([A-Za-z0-9._/-]+)$#', $originHead, $match))
+    {
+        return null;
+    }
+    $config = FNUPD_ReadConfig($finis);
+    $settings = array(
+        "branch" => "",
+        "commit" => FNUPD_ReadHead($finis)['commit'],
+        "remote" => "origin",
+        "remote_branch" => $match[1],
+        "url" => isset($config['remote "origin"']['url']) ? trim($config['remote "origin"']['url'], "\" ") : "",
+        "error" => "",
+    );
+    $remote = FNUPD_RemoteHead(array("case" => $state['case'], "settings" => $settings, "repository" => $finis));
+    $result = array(
+        "path" => ltrim(substr($finis['worktree'], strlen($container['worktree'])), "/\\"),
+        "commit" => $settings['commit'],
+        "remote_commit" => $remote['commit'],
+        "error" => $remote['error'],
+        "commits" => null,
+    );
+    if ($remote['commit'] !== "" && $remote['commit'] !== $settings['commit'])
+    {
+        $result['commits'] = FNUPD_RemoteCommits($settings, $remote['commit']);
+    }
+    return $result;
+}
+
+/**
  * Fetch the followed branch (case A) and describe what would come.
  *
  * @param array $state

@@ -95,3 +95,7 @@
 "choose the provider: it is added disabled with its addresses, then its page shows what to register with the provider","Choose the provider: it is added disabled with its addresses, then its page shows what to register with the provider"
 "add a provider","Add a provider"
 "enabled without client ID or client secret, the login does not work","Enabled without client ID or client secret, the login does not work"
+"the repository of FINIS cannot be reached","The repository of FINIS cannot be reached"
+"the repository of FINIS has a newer version than the one recorded by the repository that contains it: this page installs it only after that repository records it","The repository of FINIS has a newer version than the one recorded by the repository that contains it: this page installs it only after that repository records it"
+"commits of FINIS not yet recorded","Commits of FINIS not yet recorded"
+"to record it, in a clone of the repository that contains FINIS","To record it, in a clone of the repository that contains FINIS"
