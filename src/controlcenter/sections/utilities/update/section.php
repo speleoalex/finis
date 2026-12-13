@@ -24,6 +24,7 @@ if (!FN_IsAdmin())
     return;
 }
 require_once __DIR__ . "/git.php";
+require_once __DIR__ . "/archive.php";
 $opt = FN_GetParam("opt", $_GET, "html");
 $formaction = "?fnapp=controlcenter&amp;opt=" . urlencode($opt);
 $token = hash_hmac("sha256", "copied_files|" . $_FN['user'], FN_GetSiteSecret());
@@ -192,12 +193,54 @@ if ($gitAction != "" && $git['settings'] !== null && $git['settings']['error'] =
                 {
                     $checkHtml .= "<p>" . FNCC_UI_Escape(FN_Translate("submodules that change version")) . "</p>" . $pre(implode("\n", $commits['submodules']));
                 }
+                if ($git['case'] === "D")
+                {
+                    $unavailable = FNUPD_ArchiveUnavailable($git);
+                    $checkHtml .= ($unavailable === "")
+                        ? "<p>" . FNCC_UI_Escape(FN_Translate("update now downloads the new version from GitHub and replaces the files that changed; the files edited in the site are saved first")) . "</p>"
+                        . $actionButton("git_action", "update", FN_Translate("update now"), "", "primary")
+                        : "<p>" . FNCC_UI_Escape(FN_Translate("this page cannot install it") . ": " . FN_Translate($unavailable)) . "</p>";
+                }
             }
             if ($commits !== null)
             {
                 $checkHtml .= "<p><a href=\"" . FNCC_UI_Escape($commits['link']) . "\" target=\"_blank\" rel=\"noopener\">" . FNCC_UI_Escape(FN_Translate("see the changes")) . "</a></p>";
             }
         }
+    }
+    elseif ($gitAction == "update" && $git['case'] === "D")
+    {
+        $update = FNUPD_ArchiveUpdate($git);
+        $changed = $update['replaced'] + $update['deleted'] > 0;
+        if ($changed)
+        {
+            FN_LogEvent("FINIS updated from archives from {$update['old']} to {$update['new']} in {$update['root']} by {$_FN['user']}: {$update['replaced']} files replaced, {$update['deleted']} deleted, " . count($update['saved']) . " saved in {$update['backup']}" . (count($update['failed']) ? ", " . count($update['failed']) . " not written" : ""), "update");
+            if (function_exists("FN_ClearCache"))
+            {
+                FN_ClearCache();
+            }
+            if (function_exists("opcache_reset"))
+            {
+                @opcache_reset();
+            }
+        }
+        if ($update['error'] !== "")
+        {
+            $html .= FNCC_UI_Alert(FN_Translate($changed ? "the update is not complete" : "the update failed, nothing was changed"), "danger") . $pre(FN_Translate($update['error']));
+        }
+        else
+        {
+            $html .= FNCC_UI_Alert(FN_Translate("FINIS has been updated") . ": " . $versionLabel($update['old_version'], $update['old']) . " → " . $versionLabel($update['new_version'], $update['new']), "success");
+        }
+        if ($changed)
+        {
+            $html .= "<p>" . FNCC_UI_Escape(FN_Translate("files replaced") . ": {$update['replaced']}, " . FN_Translate("deleted", "aa") . ": {$update['deleted']}") . "</p>";
+        }
+        if (count($update['saved']) > 0)
+        {
+            $html .= "<p>" . FNCC_UI_Escape(FN_Translate("files edited in the site, saved before being changed, in")) . " <code>" . FNCC_UI_Escape(preg_replace('#^\./#', "", $update['backup'])) . "</code></p>" . $pre(implode("\n", $update['saved']));
+        }
+        $git = FNUPD_State();
     }
     elseif ($gitAction == "update" && $git['case'] === "A")
     {

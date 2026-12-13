@@ -659,6 +659,21 @@ function FNUPD_HttpGet($url, $userAgent)
 }
 
 /**
+ * Owner and name of a repository on github.com.
+ *
+ * @param string $url
+ * @return array|null owner, repo
+ */
+function FNUPD_GitHubRepo($url)
+{
+    if (!preg_match('#^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(\.git)?/?$#', (string)$url, $match))
+    {
+        return null;
+    }
+    return array("owner" => $match[1], "repo" => $match[2]);
+}
+
+/**
  * Commits between the installed version and the remote one, without git:
  * only for repositories on github.com (compare API, no key: 60 requests an
  * hour for each address of the server).
@@ -675,14 +690,15 @@ function FNUPD_HttpGet($url, $userAgent)
  */
 function FNUPD_RemoteCommits($settings, $remoteCommit)
 {
-    if (!preg_match('#^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(\.git)?/?$#', $settings['url'], $match))
+    $github = FNUPD_GitHubRepo($settings['url']);
+    if ($github === null)
     {
         return null;
     }
     $range = rawurlencode($settings['commit']) . "..." . rawurlencode($remoteCommit);
     $result = array("status" => "", "incoming" => array(), "ahead" => 0, "head_time" => 0, "submodules" => array(), "error" => "",
-        "link" => "https://github.com/{$match[1]}/{$match[2]}/compare/$range");
-    $body = FNUPD_HttpGet("https://api.github.com/repos/{$match[1]}/{$match[2]}/compare/$range", "FINIS");
+        "link" => "https://github.com/{$github['owner']}/{$github['repo']}/compare/$range");
+    $body = FNUPD_HttpGet("https://api.github.com/repos/{$github['owner']}/{$github['repo']}/compare/$range", "FINIS");
     $data = ($body === false) ? null : json_decode($body, true);
     if (!is_array($data) || !isset($data['status']))
     {

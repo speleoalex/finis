@@ -204,11 +204,11 @@ Viene scritto una volta e resta quando il blocco Finis viene riscritto. Copre so
 Gli indirizzi `index.php?...` funzionano senza riscritture. Per gli URL leggibili o il login OAuth dei client MCP, tradurre le regole del blocco `# BEGIN Finis` e controllare che l'intestazione `Authorization` arrivi a PHP.
 
 ### Protezione della Cartella dei Dati
-La cartella dei dati è dentro la cartella del sito: i suoi file `.php` iniziano con `<?php exit(0); ?>` e devono essere eseguiti da PHP, mai inviati come testo. `misc/_sessions/`, `misc/_login_attempts/`, `misc/_cache/` e `misc/_oauth/` non vengono mai usate tramite URL: disattivare l'elenco delle cartelle e negarne l'accesso, ad esempio con Apache, fuori dal blocco Finis del `.htaccess`:
+La cartella dei dati è dentro la cartella del sito: i suoi file `.php` iniziano con `<?php exit(0); ?>` e devono essere eseguiti da PHP, mai inviati come testo. `misc/_sessions/`, `misc/_login_attempts/`, `misc/_cache/`, `misc/_oauth/`, `misc/_update/` e `misc/_backup/` non vengono mai usate tramite URL: disattivare l'elenco delle cartelle e negarne l'accesso, ad esempio con Apache, fuori dal blocco Finis del `.htaccess`:
 
 ```apache
 Options -Indexes
-RedirectMatch 403 /misc/(_sessions|_login_attempts|_cache|_oauth)/
+RedirectMatch 403 /misc/(_sessions|_login_attempts|_cache|_oauth|_update|_backup)/
 ```
 
 I file caricati in `misc/fndatabase/` e le miniature in `misc/_THUMBS/` devono restare raggiungibili.

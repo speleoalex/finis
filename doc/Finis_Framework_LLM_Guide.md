@@ -295,6 +295,17 @@ is behind, the page warns that the superproject must record it and shows the com
     `FNUPD_Settings(null)` takes the installed commit from `FNUPD_InstalledCommit()`
     (`{datadir}/_update/installed_commit.php`, written by the deploy, first 40/64 hex hash) and
     the check reads the remote head like `C`. Otherwise only the copied files.
+    Update without git (`archive.php`, github.com only, `FNUPD_ArchiveUnavailable()` says why
+    not): `FNUPD_ArchiveUpdate()` downloads `codeload.github.com/<o>/<r>/zip/<commit>` and, for
+    each path of its `.gitmodules`, the submodule at the commit read from the contents API
+    (`FNUPD_SubmoduleCommit()`); `FNUPD_ExtractZip()` checks every name (no `..`, absolute or
+    backslash paths, symlinks skipped). `FNUPD_ArchiveRoot()` is the folder where `src_finis`
+    sits at the same relative path as in the archive (`update_path` when set). Only differing
+    files are written (`rename()` from `{datadir}/_update/archive`), after a writability check
+    of all of them; files whose hash differs from `{datadir}/_update/archive_files.php` (or all
+    differing files on the first run) are copied to `{datadir}/_backup/update_*` first; listed
+    files gone from the archive are deleted; the data folder is skipped. With failed writes the
+    installed commit is not recorded, so the update can be repeated.
 *   For `B`, `C`, `D` the commits come from `FNUPD_RemoteCommits()`: GitHub compare API
     (`https://github.com/<owner>/<repo>` only, null for other hosts), status ahead/behind/diverged,
     commits newest first, submodule pointers from the `Subproject commit` patches.

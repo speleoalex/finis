@@ -204,11 +204,11 @@ It is written once and kept when the Finis block is rewritten. It covers only th
 The `index.php?...` addresses work without rewriting. To use friendly URLs or the OAuth login of the MCP clients, translate the rules of the `# BEGIN Finis` block and make sure that the `Authorization` header reaches PHP.
 
 ### Protecting the Data Folder
-The data folder is inside the site folder: its `.php` files start with `<?php exit(0); ?>` and must be run by PHP, never sent as text. `misc/_sessions/`, `misc/_login_attempts/`, `misc/_cache/` and `misc/_oauth/` are never used through a URL: disable the directory listing and deny them, for example with Apache, outside the Finis block of `.htaccess`:
+The data folder is inside the site folder: its `.php` files start with `<?php exit(0); ?>` and must be run by PHP, never sent as text. `misc/_sessions/`, `misc/_login_attempts/`, `misc/_cache/`, `misc/_oauth/`, `misc/_update/` and `misc/_backup/` are never used through a URL: disable the directory listing and deny them, for example with Apache, outside the Finis block of `.htaccess`:
 
 ```apache
 Options -Indexes
-RedirectMatch 403 /misc/(_sessions|_login_attempts|_cache|_oauth)/
+RedirectMatch 403 /misc/(_sessions|_login_attempts|_cache|_oauth|_update|_backup)/
 ```
 
 The uploaded files in `misc/fndatabase/` and the thumbnails in `misc/_THUMBS/` must stay reachable.
