@@ -804,9 +804,10 @@ $_FN['modparams']['caves']['editorparams']['table']['function_on_insert'] = "cav
 - Version history (`op=history`): `IsAdmin()`, that is site administrators and `groupadmin`.
 
 ### SQL Pagination
-On the SQL drivers (`mysql`, `sqlite`, `sqlite3`, `sqlserver`), or with `search_query_native_mysql`,
+On the SQL drivers (`mysql`, `pgsql`, `sqlite`, `sqlite3`, `sqlserver`), or with `search_query_native_mysql`,
 the list query runs in the database: `COUNT(*)` for the total, `LIMIT` for the page, `GROUP BY`
-for the category counts, column names in backquotes, ties ordered by primary key. With the other
+for the category counts, column names in backquotes, ties ordered by primary key (`pgsql`
+rewrites the MySQL syntax, see the database guide). With the other
 drivers the same query is run by the xmetadb query engine. The `order` parameter is accepted only
 when it is in `search_orders`, `defaultorder` or the primary key; the `rpp` parameter (records
 per page) is capped at 200.

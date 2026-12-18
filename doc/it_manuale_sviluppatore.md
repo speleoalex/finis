@@ -816,10 +816,11 @@ $_FN['modparams']['caves']['editorparams']['table']['function_on_insert'] = "cav
 - Storico delle versioni (`op=history`): `IsAdmin()`, cioè amministratori del sito e `groupadmin`.
 
 ### Paginazione SQL
-Con i driver SQL (`mysql`, `sqlite`, `sqlite3`, `sqlserver`), oppure con
+Con i driver SQL (`mysql`, `pgsql`, `sqlite`, `sqlite3`, `sqlserver`), oppure con
 `search_query_native_mysql`, la query dell'elenco viene eseguita dal database: `COUNT(*)` per il
 totale, `LIMIT` per la pagina, `GROUP BY` per i conteggi delle categorie, nomi delle colonne fra
-backquote, a parità di valore ordine per chiave primaria. Con gli altri driver la stessa query
+backquote, a parità di valore ordine per chiave primaria (`pgsql` riscrive la sintassi MySQL,
+vedi la guida del database). Con gli altri driver la stessa query
 viene eseguita dal motore di query di xmetadb. Il parametro `order` viene accettato solo se è in
 `search_orders`, in `defaultorder` o è la chiave primaria; il parametro `rpp` (record per pagina)
 è limitato a 200.

@@ -43,6 +43,7 @@ FINIS supports the following database drivers:
 
 - `xmlphp`: XML/PHP file storage (default option)
 - `mysql`: MySQL/MariaDB
+- `pgsql`: PostgreSQL 10 or later (PHP `pdo_pgsql` extension)
 - `sqlite3`: SQLite version 3 (PHP `SQLite3` extension)
 - `sqlserver`: Microsoft SQL Server (PHP `sqlsrv` extension)
 - `csv`: CSV files
@@ -162,8 +163,9 @@ $user = $usersTable->GetRecord(array('username' => 'admin'));
 ```
 
 `GetRecord()` returns null when no record matches. `GetRecordByPrimaryKey()` (alias of
-`GetRecordByPk()`) returns an empty value when the key does not exist: null with `mysql` and
-`sqlite3`, false with `xmlphp` and `sqlserver`. With `mysql`, false means that the query failed.
+`GetRecordByPk()`) returns an empty value when the key does not exist: null with `mysql`,
+`pgsql` and `sqlite3`, false with `xmlphp` and `sqlserver`. With `mysql` and `pgsql`, false means
+that the query failed.
 
 #### Record Update
 
@@ -211,7 +213,7 @@ $users = $usersTable->GetRecords(false, false, false, 'regdate', true);
 $users = $usersTable->GetRecords(false, false, false, 'group,username:DESC');
 
 // 10 records starting from the 11th
-$users = $usersTable->GetRecords(false, 10, 10); // mysql, sqlite3, sqlserver
+$users = $usersTable->GetRecords(false, 10, 10); // mysql, pgsql, sqlite3, sqlserver
 $users = $usersTable->GetRecords(false, 11, 10); // xmlphp, csv, serialize
 ```
 
@@ -235,8 +237,9 @@ $activeUsers = $usersTable->GetRecords(array(
 $recentUsers = $usersTable->GetRecords("regdate > '2023-01-01' AND active = 1");
 ```
 
-A SQL string is passed to the database as it is: never build it with values from the request.
-`xmlphp` does not support it (PHP warning, empty array).
+A SQL string is passed to the database as it is (`pgsql` first rewrites the MySQL syntax, see
+PostgreSQL Configuration): never build it with values from the request. `xmlphp` does not
+support it (PHP warning, empty array).
 
 ### Matching Rules
 
@@ -246,13 +249,17 @@ A SQL string is passed to the database as it is: never build it with values from
   the case counts depends on the database: tables created by FINIS on MySQL (`utf8_bin`) are
   case sensitive, the default SQL Server collations are not, SQLite ignores the case of ASCII
   letters in `GetRecordByPrimaryKey()` and `DelRecord()` but not in `UpdateRecordBypk()`.
+  `pgsql` compares the key with `=` (exact, case sensitive); a key that is not an integer finds
+  nothing in an integer column.
 - **Filters**: on the SQL drivers each value of the array passed to `GetRecords()` or
-  `GetNumRecords()` is a `LIKE` pattern (`%` and `_` are wildcards). `xmlphp` compares the value
+  `GetNumRecords()` is a `LIKE` pattern (`%` and `_` are wildcards; `pgsql` compares numbers
+  and dates as text, case sensitive). `xmlphp` compares the value
   exactly (case sensitive); a leading and/or trailing `%` makes it an "ends with", "starts with"
   or "contains" match that ignores the case.
 - **`int` fields**: `mysql` and `sqlserver` write a value without quotes only when it is an
   integer (`-?[0-9]+`), any other value is quoted and left to the database; `sqlite3` applies
-  `intval()`. The forms do not check the type: cast request values with `intval()`.
+  `intval()`; `pgsql` sends every value as a parameter and PostgreSQL refuses one that is not a
+  number. The forms do not check the type: cast request values with `intval()`.
 
 When a value from the request must find exactly one record, compare the field again:
 
@@ -456,6 +463,55 @@ How the `mysql` driver works:
 - `GetRecordByPk()` returns false when the query fails or there is no connection, null when no
   record has that key.
 
+### PostgreSQL Configuration
+
+The `pgsql` driver needs the PHP extension `pdo_pgsql` and PostgreSQL 10 or later. In
+`config.vars.local.php`:
+
+```php
+$_FN['default_database_driver'] = 'pgsql';
+$_FN['xmetadb_pgsqlhost'] = 'localhost'; // or the folder of the socket: /var/run/postgresql
+$_FN['xmetadb_pgsqlport'] = '5432'; // optional
+$_FN['xmetadb_pgsqldatabase'] = 'finis';
+$_FN['xmetadb_pgsqlusername'] = 'username';
+$_FN['xmetadb_pgsqlpassword'] = 'password';
+$_FN['xmetadb_timezone'] = 'Europe/Rome'; // optional: TimeZone of the connection
+```
+
+How the `pgsql` driver works:
+
+- One connection per server, database and user, shared by the tables of the request. Once per
+  connection it sets `client_encoding` UTF8, `DateStyle` ISO and, when
+  `$_FN['xmetadb_timezone']` is set, `TimeZone`. A database that does not exist is created
+  when the user may (the user must be able to connect to the `postgres` database).
+- A missing table is created in the current schema of the user (`search_path`) and the records
+  of its `xmlphp` data folder are copied into it. The NULL rules are those of MySQL: strings
+  `NOT NULL DEFAULT ''`, numbers, dates and `text` nullable. `datetime` is `TIMESTAMP(0)`,
+  `char` is `VARCHAR` (PostgreSQL would give back the padding spaces), an `int` autoincrement
+  field is an identity column. Names keep their case. A field added to the descriptor becomes a
+  new column; existing columns are never modified, and a view is read as it is.
+- Values are parameters of prepared statements. An empty value is NULL in a nullable column and
+  the default of a `NOT NULL` column that is not text; the zero date `0000-00-00` is an empty
+  date. A value that is not a number in a number column makes the insert or update fail.
+- `InsertRecord()` returns the record as saved, with the id given by the identity column; a
+  value written in an identity column moves its sequence forward. `Truncate()` restarts the
+  identity columns.
+- SQL written by hand (a string passed to `GetRecords()` or `GetNumRecords()`, the queries of
+  dbview, `driverclass->dbQuery()`) is written for MySQL, and the driver rewrites it
+  (`xmetadb_pgsql_translate()` in `xmetadb_pgsql_dialect.php`): `` `name` `` and bare names of
+  columns with capital letters are quoted, MySQL strings (backslash escapes, `"text"`) become
+  PostgreSQL strings, `AS alias` keeps its case, a number or date column compared with `LIKE` is
+  compared as text, `CAST(x AS DECIMAL|SIGNED|INT)` gives 0 for a text that is not a number,
+  `WHERE 1` is `WHERE TRUE`, `LIMIT a,b` is `LIMIT b OFFSET a`, and `ORDER BY` puts NULL first
+  in ascending order as MySQL does. Functions are not rewritten: SQL written by hand must use
+  functions PostgreSQL knows and put in backquotes the columns named after a PostgreSQL
+  reserved word (`user`, `order`...).
+- A server with too many clients is asked again for about 5 seconds. When there is still no
+  connection (a wrong password too: the reason is in the log) a web request ends with the same
+  HTTP 503 page as MySQL; on the command line the driver returns false.
+- `GetRecordByPk()` returns false when the query fails or there is no connection, null when no
+  record has that key.
+
 ### SQLite Configuration
 
 To use SQLite as database:
@@ -483,7 +539,8 @@ The descriptor can choose the driver of a single table and the name of its SQL t
 The `mysql` driver also reads `<host>`, `<user>`, `<password>`, `<database>` and `<port>`, but
 in FINIS the `$_FN['xmetadb_mysql*']` settings replace them whenever host, database and username
 are set (`config.vars.php` sets them by default), and every MySQL table uses the connection
-already opened in the request.
+already opened in the request. The `pgsql` driver reads the same elements; the
+`$_FN['xmetadb_pgsql*']` settings replace them when host, database and username are set.
 
 ## Database Migration
 
@@ -747,7 +804,8 @@ Other optional methods: `formtovalue($value, $params)` (posted value → stored 
 - **"Database not writable" error**: Verify the database user has correct permissions.
 - **MySQL connection error**: Check credentials and that the server is running.
 - **HTTP 503 "Service temporarily unavailable"**: the MySQL server was busy or unreachable for
-  about 5 seconds (see MySQL Configuration).
+  about 5 seconds (see MySQL Configuration), or the `pgsql` driver could not connect (the
+  reason is in the PHP error log).
 - **Uploaded file missing**: the file name contains an executable extension.
 
 ### Debug

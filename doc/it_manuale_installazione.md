@@ -20,6 +20,7 @@ FINIS funziona con le estensioni di una normale installazione di PHP. Le seguent
 | Estensione | Serve per |
 |---|---|
 | `mysqli` | driver di database `mysql` |
+| `pdo_pgsql` | driver di database `pgsql` (PostgreSQL 10 o successivo) |
 | `sqlite3` | driver di database `sqlite3` |
 | `sqlsrv` | driver di database `sqlserver` |
 | `gd` (con FreeType) | miniature, campi immagine, anteprime del file manager, immagine del captcha |

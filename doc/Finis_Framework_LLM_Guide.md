@@ -394,14 +394,17 @@ depends on the search template.
     not empty APCu.
 *   `FN_BackupFile($file)` keeps a `*.bak~` copy before a content write (online editor, MCP).
 
-## MySQL server busy
+## SQL server busy
 
 `xmetadb_mysql_connect()` retries a refused connection (errors 1040, 1203, and 1226 for
-`max_user_connections`) for about 5 seconds; then a web request ends with a 503 page with
-`Retry-After: 10` that reloads itself (no cookies, no account name). `FN_ManageLogin()` treats a
+`max_user_connections`) for about 5 seconds, `xmetadb_pgsql_open()` a server with too many
+clients; then a web request ends with the 503 page of `xmetadb_database_unavailable()`
+(`xmetadb_core.php`, handler `$xmetadb_mysql_unavailable_handler` for both drivers) with
+`Retry-After: 10` that reloads itself (no cookies, no account name). The pgsql driver shows it for
+any failed connection, the reason goes to `error_log()`. `FN_ManageLogin()` treats a
 user that could not be read as anonymous for that request only and keeps the login cookies.
-The mysql `GetRecordByPk()` returns false when the query fails and null when the record does not
-exist.
+The mysql and pgsql `GetRecordByPk()` return false when the query fails and null when the record
+does not exist.
 
 # Database
 
@@ -607,7 +610,9 @@ PHP, so it works on every driver. To build it directly:
 `FN_XMDBTable()`, `FN_XMDBForm()` and `FN_XMETADBQuery()` are in
 `src/include/functions_xmetadb.inc.php`. The library is in `src/include/xmetadb/`
 (`xmetadb_core.php`, `XMETATable.php`, `XMETAField.php`, `XMETADatabase.php`, drivers
-`XMETATable_<driver>.php`; `XMETATable_sqlite.php` is legacy, PHP 5 only), in the namespace
+`XMETATable_<driver>.php`; `XMETATable_sqlite.php` is legacy, PHP 5 only; `XMETATable_pgsql.php`
+uses PDO and `xmetadb_pgsql_dialect.php`, which rewrites the MySQL SQL of FINIS for PostgreSQL:
+see "PostgreSQL Configuration" in `en_database_guide.md`), in the namespace
 `Xmetadb` with `class_alias()` to the old global names; `src/include/xmetadb.php` and
 `xmetadb_query.php` are loaders kept for compatibility. `GetRecords($restr, $min, $length)`:
 `$min` is a 0-based offset on the SQL drivers, a 1-based position on the file drivers.
@@ -638,7 +643,8 @@ PHP, so it works on every driver. To build it directly:
 *   **Primary key**: `GetRecordByPk()`, `DelRecord()` and `UpdateRecordBypk()` of the `mysql`,
     `sqlite3` and `sqlserver` drivers (and `UpdateRecordFast()` of `mysql`) touch only the
     record with exactly that key: the value is always quoted and escaped, and `%` and `_` are
-    escaped (`xmetadb_escape_like()` with `ESCAPE '!'`, brackets on SQL Server). The case
+    escaped (`xmetadb_escape_like()` with `ESCAPE '!'`, brackets on SQL Server); `pgsql` uses
+    `=` with parameters and finds nothing for a non integer key of an integer column. The case
     follows the database: MySQL tables (`utf8_bin`) are case sensitive, the default SQL
     Server collations are not, SQLite ignores the case of ASCII letters in `GetRecordByPk()`
     and `DelRecord()` (`LIKE`) but not in `UpdateRecordBypk()` (`=`).
@@ -653,7 +659,8 @@ PHP, so it works on every driver. To build it directly:
     when it is an integer (`-?[0-9]+`); any other value is quoted and escaped, and the
     database converts it or refuses it (MySQL rounds `1.5` to 2 and in strict mode refuses
     `abc`, SQL Server refuses both). `sqlite3` casts the values with `intval`. Neither
-    `GetByPost()` nor `Verify()` checks that they are numbers: cast a value from the request
+    `GetByPost()` nor `Verify()` checks that they are numbers: `pgsql` sends parameters and
+    PostgreSQL refuses a value that is not a number. Cast a value from the request
     (`intval`) before saving it.
 
 ## Main Tables

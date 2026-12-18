@@ -1584,6 +1584,7 @@ Da impostare in `config.vars.local.php` (default nel codice o in `src/include/co
 Driver in `src/include/xmetadb/` (`XMETATable_<driver>.php`):
 - `xmlphp`: File XML/PHP (default)
 - `mysql`: MySQL/MariaDB (mysqli, utf8mb4)
+- `pgsql`: PostgreSQL 10 o successivo (estensione pdo_pgsql)
 - `sqlite3`: SQLite 3 (estensione SQLite3)
 - `sqlite`: Vecchio SQLite (richiede la vecchia classe `SQLiteDatabase`)
 - `sqlserver`: Microsoft SQL Server (estensione sqlsrv)
@@ -1592,7 +1593,7 @@ Driver in `src/include/xmetadb/` (`XMETATable_<driver>.php`):
 
 ### Requisiti di Sistema
 - PHP 7.1 o superiore (PHP 8.x supportato)
-- Estensione mysqli, SQLite3 o sqlsrv per i driver SQL
+- Estensione mysqli, pdo_pgsql, SQLite3 o sqlsrv per i driver SQL
 - Libreria GD per manipolazione immagini (miniature)
 - Opzionali: APCu per `FN_GetGlobalVarValue()` / `FN_SetGlobalVarValue()`; openssl per permettere agli amministratori di mostrare le chiavi API degli utenti
 - Permessi di scrittura per le directory di dati

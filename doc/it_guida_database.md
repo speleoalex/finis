@@ -43,6 +43,7 @@ FINIS supporta i seguenti driver di database:
 
 - `xmlphp`: Archiviazione in file XML/PHP (opzione predefinita)
 - `mysql`: MySQL/MariaDB
+- `pgsql`: PostgreSQL 10 o successivo (estensione PHP `pdo_pgsql`)
 - `sqlite3`: SQLite versione 3 (estensione PHP `SQLite3`)
 - `sqlserver`: Microsoft SQL Server (estensione PHP `sqlsrv`)
 - `csv`: File CSV
@@ -164,8 +165,8 @@ $user = $usersTable->GetRecord(array('username' => 'admin'));
 
 `GetRecord()` restituisce null quando nessun record corrisponde. `GetRecordByPrimaryKey()`
 (alias di `GetRecordByPk()`) restituisce un valore vuoto quando la chiave non esiste: null con
-`mysql` e `sqlite3`, false con `xmlphp` e `sqlserver`. Con `mysql`, false significa che la
-query è fallita.
+`mysql`, `pgsql` e `sqlite3`, false con `xmlphp` e `sqlserver`. Con `mysql` e `pgsql`, false
+significa che la query è fallita.
 
 #### Aggiornamento Record
 
@@ -214,7 +215,7 @@ $users = $usersTable->GetRecords(false, false, false, 'regdate', true);
 $users = $usersTable->GetRecords(false, false, false, 'group,username:DESC');
 
 // 10 records starting from the 11th
-$users = $usersTable->GetRecords(false, 10, 10); // mysql, sqlite3, sqlserver
+$users = $usersTable->GetRecords(false, 10, 10); // mysql, pgsql, sqlite3, sqlserver
 $users = $usersTable->GetRecords(false, 11, 10); // xmlphp, csv, serialize
 ```
 
@@ -239,8 +240,9 @@ $activeUsers = $usersTable->GetRecords(array(
 $recentUsers = $usersTable->GetRecords("regdate > '2023-01-01' AND active = 1");
 ```
 
-Una stringa SQL viene passata al database così com'è: non costruirla mai con valori della
-richiesta. `xmlphp` non la supporta (warning PHP, array vuoto).
+Una stringa SQL viene passata al database così com'è (`pgsql` prima riscrive la sintassi MySQL,
+vedi Configurazione PostgreSQL): non costruirla mai con valori della richiesta. `xmlphp` non la
+supporta (warning PHP, array vuoto).
 
 ### Regole di Corrispondenza
 
@@ -250,14 +252,17 @@ richiesta. `xmlphp` non la supporta (warning PHP, array vuoto).
   (`xmetadb_escape_like()`). Se le maiuscole contano dipende dal database: le tabelle create da
   FINIS su MySQL (`utf8_bin`) distinguono le maiuscole, le collation predefinite di SQL Server
   no, SQLite ignora le maiuscole delle lettere ASCII in `GetRecordByPrimaryKey()` e
-  `DelRecord()` ma non in `UpdateRecordBypk()`.
+  `DelRecord()` ma non in `UpdateRecordBypk()`. `pgsql` confronta la chiave con `=` (esatta,
+  distingue le maiuscole); una chiave che non è un intero non trova nulla in una colonna intera.
 - **Filtri**: nei driver SQL ogni valore dell'array passato a `GetRecords()` o
-  `GetNumRecords()` è un pattern `LIKE` (`%` e `_` sono caratteri jolly). `xmlphp` confronta il
+  `GetNumRecords()` è un pattern `LIKE` (`%` e `_` sono caratteri jolly; `pgsql` confronta numeri
+  e date come testo, distinguendo le maiuscole). `xmlphp` confronta il
   valore esattamente (distinguendo le maiuscole); un `%` iniziale e/o finale lo trasforma in una
   ricerca "finisce con", "inizia con" o "contiene" che ignora le maiuscole.
 - **Campi `int`**: `mysql` e `sqlserver` scrivono un valore senza apici solo se è un intero
   (`-?[0-9]+`), ogni altro valore va tra apici e lo gestisce il database; `sqlite3` applica
-  `intval()`. I form non controllano il tipo: convertire i valori della richiesta con `intval()`.
+  `intval()`; `pgsql` invia ogni valore come parametro e PostgreSQL rifiuta quello che non è un
+  numero. I form non controllano il tipo: convertire i valori della richiesta con `intval()`.
 
 Quando un valore della richiesta deve trovare esattamente un record, confrontare di nuovo il
 campo:
@@ -465,6 +470,59 @@ Come funziona il driver `mysql`:
 - `GetRecordByPk()` restituisce false quando la query fallisce o non c'è connessione, null
   quando nessun record ha quella chiave.
 
+### Configurazione PostgreSQL
+
+Il driver `pgsql` richiede l'estensione PHP `pdo_pgsql` e PostgreSQL 10 o successivo. In
+`config.vars.local.php`:
+
+```php
+$_FN['default_database_driver'] = 'pgsql';
+$_FN['xmetadb_pgsqlhost'] = 'localhost'; // or the folder of the socket: /var/run/postgresql
+$_FN['xmetadb_pgsqlport'] = '5432'; // optional
+$_FN['xmetadb_pgsqldatabase'] = 'finis';
+$_FN['xmetadb_pgsqlusername'] = 'username';
+$_FN['xmetadb_pgsqlpassword'] = 'password';
+$_FN['xmetadb_timezone'] = 'Europe/Rome'; // optional: TimeZone of the connection
+```
+
+Come funziona il driver `pgsql`:
+
+- Una connessione per server, database e utente, condivisa dalle tabelle della richiesta. Una
+  volta per connessione imposta `client_encoding` UTF8, `DateStyle` ISO e, se
+  `$_FN['xmetadb_timezone']` è impostato, `TimeZone`. Un database che non esiste viene creato
+  se l'utente ne ha il permesso (l'utente deve potersi collegare al database `postgres`).
+- Una tabella mancante viene creata nello schema corrente dell'utente (`search_path`) e vi
+  vengono copiati i record della sua cartella dati `xmlphp`. Le regole sui NULL sono quelle di
+  MySQL: stringhe `NOT NULL DEFAULT ''`, numeri, date e `text` nullable. `datetime` diventa
+  `TIMESTAMP(0)`, `char` diventa `VARCHAR` (PostgreSQL restituirebbe gli spazi di riempimento),
+  un campo `int` autoincrement è una colonna identity. I nomi mantengono le maiuscole. Un campo
+  aggiunto al descrittore diventa una nuova colonna; le colonne esistenti non vengono mai
+  modificate, e una vista viene letta così com'è.
+- I valori sono parametri di prepared statement. Un valore vuoto è NULL in una colonna
+  nullable e il default in una colonna `NOT NULL` che non è testo; la data zero `0000-00-00` è
+  una data vuota. Un valore che non è un numero in una colonna numerica fa fallire
+  l'inserimento o l'aggiornamento.
+- `InsertRecord()` restituisce il record salvato, con l'id dato dalla colonna identity; un
+  valore scritto in una colonna identity fa avanzare la sua sequenza. `Truncate()` fa ripartire
+  le colonne identity.
+- L'SQL scritto a mano (una stringa passata a `GetRecords()` o `GetNumRecords()`, le query di
+  dbview, `driverclass->dbQuery()`) è scritto per MySQL, e il driver lo riscrive
+  (`xmetadb_pgsql_translate()` in `xmetadb_pgsql_dialect.php`): `` `nome` `` e i nomi nudi di
+  colonne con maiuscole vengono quotati, le stringhe MySQL (escape con backslash, `"testo"`)
+  diventano stringhe PostgreSQL, `AS alias` mantiene le maiuscole, una colonna numerica o data
+  confrontata con `LIKE` viene confrontata come testo, `CAST(x AS DECIMAL|SIGNED|INT)` dà 0 per
+  un testo che non è un numero, `WHERE 1` diventa `WHERE TRUE`, `LIMIT a,b` diventa
+  `LIMIT b OFFSET a`, e `ORDER BY` mette i NULL per primi in ordine crescente come MySQL. Le
+  funzioni non vengono riscritte: l'SQL scritto a mano deve usare funzioni che PostgreSQL
+  conosce e mettere tra backtick le colonne che hanno il nome di una parola riservata di
+  PostgreSQL (`user`, `order`...).
+- Un server con troppi client viene interrogato di nuovo per circa 5 secondi. Se la
+  connessione manca ancora (anche per una password sbagliata: il motivo è nel log) una
+  richiesta web termina con la stessa pagina HTTP 503 di MySQL; da riga di comando il driver
+  restituisce false.
+- `GetRecordByPk()` restituisce false quando la query fallisce o non c'è connessione, null
+  quando nessun record ha quella chiave.
+
 ### Configurazione SQLite
 
 Per utilizzare SQLite come database:
@@ -492,7 +550,9 @@ Il descrittore può scegliere il driver di una singola tabella e il nome della s
 Il driver `mysql` legge anche `<host>`, `<user>`, `<password>`, `<database>` e `<port>`, ma in
 FINIS le impostazioni `$_FN['xmetadb_mysql*']` li sostituiscono quando host, database e
 username sono impostati (`config.vars.php` li imposta per default), e ogni tabella MySQL usa la
-connessione già aperta nella richiesta.
+connessione già aperta nella richiesta. Il driver `pgsql` legge gli stessi elementi; le
+impostazioni `$_FN['xmetadb_pgsql*']` li sostituiscono quando host, database e username sono
+impostati.
 
 ## Migrazione Tra Database
 
@@ -758,7 +818,8 @@ Altri metodi facoltativi: `formtovalue($value, $params)` (valore inviato → val
 - **Errore "Database not writable"**: Verifica che l'utente del database abbia i permessi corretti.
 - **Errore di connessione MySQL**: Controlla le credenziali e che il server sia in esecuzione.
 - **HTTP 503 "Servizio momentaneamente non disponibile"**: il server MySQL era occupato o non
-  raggiungibile per circa 5 secondi (vedi Configurazione MySQL).
+  raggiungibile per circa 5 secondi (vedi Configurazione MySQL), oppure il driver `pgsql` non è
+  riuscito a collegarsi (il motivo è nel log degli errori PHP).
 - **File caricato mancante**: il nome del file contiene un'estensione eseguibile.
 
 ### Debug

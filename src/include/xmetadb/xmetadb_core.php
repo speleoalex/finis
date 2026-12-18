@@ -834,6 +834,48 @@ function xmetadb_remove_record_dir($tablepath, $pkvalue)
 }
 
 /**
+ * Ends the request with a "503 Service Unavailable" page that reloads itself
+ * (GET requests) after a few seconds, when the database of a SQL driver (mysql,
+ * pgsql) is busy or not reachable. No cookie is sent.
+ *
+ * An entry point that is not a web page (an API, an MCP server) sets the global
+ * $xmetadb_mysql_unavailable_handler to a callable BEFORE loading finis: it is
+ * called instead of printing the page, so the client gets the same news in the
+ * format it reads (an MCP client could only report "HTTP 503: <!DOCTYPE html>...").
+ * The handler keeps its old name, from when only the mysql driver used it.
+ * The request ends right after it either way.
+ */
+function xmetadb_database_unavailable()
+{
+    global $xmetadb_mysql_unavailable_handler;
+    if (!empty($xmetadb_mysql_unavailable_handler) && is_callable($xmetadb_mysql_unavailable_handler))
+    {
+        call_user_func($xmetadb_mysql_unavailable_handler);
+        exit;
+    }
+    if (!headers_sent())
+    {
+        while (ob_get_level() > 0)
+        {
+            ob_end_clean();
+        }
+        http_response_code(503);
+        header("Retry-After: 10");
+        header("Cache-Control: no-store");
+        header("Content-Type: text/html; charset=utf-8");
+    }
+    $reload = (isset($_SERVER['REQUEST_METHOD']) && $_SERVER['REQUEST_METHOD'] === "GET") ? "<meta http-equiv=\"refresh\" content=\"10\">" : "";
+    echo "<!DOCTYPE html><html><head><meta charset=\"utf-8\"><meta name=\"robots\" content=\"noindex\">"
+    . "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">$reload<title>503</title></head>"
+    . "<body style=\"font-family:sans-serif;margin:2em;line-height:1.5\">"
+    . "<h1 style=\"font-size:1.4em\">Servizio momentaneamente non disponibile</h1>"
+    . "<p>Il database &egrave; occupato: riprova tra qualche secondo" . ($reload ? ", la pagina si ricarica da sola" : "") . ".</p>"
+    . "<p lang=\"en\">Service temporarily unavailable: the database is busy, please try again in a few seconds.</p>"
+    . "</body></html>";
+    exit;
+}
+
+/**
  * Escapes the wildcards % and _ of a LIKE pattern, to be used with ESCAPE '!'
  * (the value is then matched exactly)
  *

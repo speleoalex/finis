@@ -20,6 +20,7 @@ FINIS runs with the extensions of a standard PHP installation. The following one
 | Extension | Used for |
 |---|---|
 | `mysqli` | `mysql` database driver |
+| `pdo_pgsql` | `pgsql` database driver (PostgreSQL 10 or later) |
 | `sqlite3` | `sqlite3` database driver |
 | `sqlsrv` | `sqlserver` database driver |
 | `gd` (with FreeType) | thumbnails, image fields, file manager previews, captcha image |
