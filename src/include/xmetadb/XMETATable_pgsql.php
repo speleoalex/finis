@@ -16,8 +16,8 @@ include_once __DIR__ . "/xmetadb_pgsql_dialect.php";
  * changes only its configuration. An empty host is the local socket of libpq.
  *
  * The table is in the current schema of the user (search_path). The values are sent as
- * parameters of prepared statements; the SQL that FINIS writes for MySQL (string
- * restrictions, dbQuery()) goes through xmetadb_pgsql_translate().
+ * parameters of prepared statements; SQL written for MySQL (string restrictions,
+ * dbQuery()) goes through xmetadb_pgsql_translate().
  *
  * @package xmetadb
  */
@@ -35,7 +35,7 @@ class XMETATable_pgsql extends \stdClass
     var $params;
     /** @var \PDO|false */
     var $conn = false;
-    /** @var string name of the SQL table (dbview writes it in its queries) */
+    /** @var string name of the SQL table (the queries passed to dbQuery() use it) */
     var $sqltable;
     /** @var array column => array('type' => PostgreSQL type, 'nullable' => bool, 'sequence' => name or "") */
     var $columns = array();
@@ -230,7 +230,7 @@ class XMETATable_pgsql extends \stdClass
     }
 
     /**
-     * Runs a query written for MySQL (see xmetadb_pgsql_translate()), as dbview does
+     * Runs a query written for MySQL (see xmetadb_pgsql_translate())
      *
      * @param string $query
      * @return array|bool

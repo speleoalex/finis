@@ -141,9 +141,30 @@ $check($fresh->driverclass->LegacyNotNullColumns() === [], "fresh table has no l
 $r = $fresh->InsertRecord(['name' => 'x']);
 $check(is_array($r) && !empty($r['id']), "insert into a fresh table");
 
+// records of the xmlphp folder copied when the MySQL table is created: an empty
+// date or number must become NULL, strict mode refuses ''
+$conn->query("DROP TABLE IF EXISTS migrated_areas");
+createxmltable($dbname, 'migrated_areas', [
+    ['name' => 'id',       'primarykey' => '1', 'type' => 'int', 'extra' => 'autoincrement'],
+    ['name' => 'name',     'primarykey' => '0', 'type' => 'varchar'],
+    ['name' => 'depth',    'primarykey' => '0', 'type' => 'int'],
+    ['name' => 'surveyed', 'primarykey' => '0', 'type' => 'date'],
+], $tmpdir);
+$xml = xmetadb_table($dbname, 'migrated_areas', $tmpdir);
+$xml->InsertRecord(['id' => '1', 'name' => 'empty', 'depth' => '', 'surveyed' => '']);
+$xml->InsertRecord(['id' => '2', 'name' => 'full', 'depth' => '3', 'surveyed' => '2020-01-02']);
+$descfile = "$tmpdir/$dbname/migrated_areas.php";
+file_put_contents($descfile, str_replace("</tables>", "\t<driver>mysql</driver>\n</tables>", file_get_contents($descfile)));
+$migrated = new XMETATable($dbname, 'migrated_areas', $tmpdir, $params);
+$res = $conn->query("SELECT * FROM migrated_areas WHERE id = 1");
+$empty = $res ? $res->fetch_assoc() : null;
+$check($migrated->GetNumRecords() == 2 && $empty && $empty['depth'] === null && $empty['surveyed'] === null,
+    "xmlphp records copied, empty values as NULL: " . json_encode($empty));
+
 if (!getenv("KEEP")) {
     $conn->query("DROP TABLE IF EXISTS legacy_areas");
     $conn->query("DROP TABLE IF EXISTS fresh_areas");
+    $conn->query("DROP TABLE IF EXISTS migrated_areas");
 }
 echo "\n  PASS: $pass\n" . ($fail ? "  FAIL: $fail\n" : "");
 exit($fail ? 1 : 0);

@@ -2,10 +2,11 @@
 namespace Xmetadb;
 
 /**
- * SQL of FINIS for PostgreSQL.
+ * SQL written for MySQL, run on PostgreSQL.
  *
- * FINIS writes the SQL it builds by hand (dbview lists, rules, appendquery, string
- * restrictions of GetRecords()) for MySQL. xmetadb_pgsql_translate() rewrites it:
+ * The SQL written by hand (string restrictions of GetRecords(), queries passed to
+ * dbQuery(); in FINIS the dbview lists, rules and appendquery) is written for MySQL.
+ * xmetadb_pgsql_translate() rewrites it:
  * - `name` becomes "name"; a bare name of a column (or of the table) with capital
  *   letters is quoted too, so its case is kept as in MySQL;
  * - 'text' and "text" are MySQL strings (backslash escapes, '' and ""): a value

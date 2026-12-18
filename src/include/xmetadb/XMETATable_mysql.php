@@ -234,6 +234,7 @@ class XMETATable_mysql extends \stdClass
 
 
             // create table ----->
+            $created = false;
             if (!$exists)
             {
                 @ini_set("max_execution_time", "600");
@@ -296,14 +297,7 @@ class XMETATable_mysql extends \stdClass
 
 
                 $dbcache['tables'][$this->mysqldatabasename] = $this->dbQuery("SHOW tables");
-                //transfert xml data into mysql
-                $tmpRecords = xmetadb_readDatabase("$path/" . $databasename . "/" . $tablename, $tablename, false, false);
-
-                foreach ($tmpRecords as $rec)
-                {
-
-                    $this->InsertRecord($rec);
-                }
+                $created = true;
             }
             // create table -----<
             //--synchronize fields --->
@@ -389,6 +383,14 @@ class XMETATable_mysql extends \stdClass
             }
             $this->mysqlfields = $mysql_fields;
             //--synchronize fields ---<
+            // the records of the xmlphp folder are copied once the columns are known:
+            // InsertRecord writes NULL for an empty value only in a nullable column,
+            // and strict MySQL refuses '' in a date or number column
+            if ($created)
+            {
+                foreach (xmetadb_readDatabase("$path/$databasename/$tablename", $tablename, false, false) as $rec)
+                    $this->InsertRecord($rec);
+            }
         }
         else
         {
@@ -697,9 +699,6 @@ class XMETATable_mysql extends \stdClass
     {
         if (is_array($this->legacynotnull))
             return $this->legacynotnull;
-        // not described yet (records copied while the table is created)
-        if (!is_array($this->mysqlfields))
-            return array();
         $this->legacynotnull = array();
         foreach ($this->mysqlfields as $name => $col)
         {
